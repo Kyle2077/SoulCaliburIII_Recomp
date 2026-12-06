@@ -4,8 +4,10 @@
 usage: scripts/sc3_movies_extract.py <disc .iso or extracted folder> <out folder>
 
 Writes each movie of MOVIE.AFS as <out>/<index>_<key>.sfd (Sofdec: MPEG program stream, MPEG-1/2 video, ADX sound),
-<index> its place in MOVIE.AFS (two digits) and <key> the first 8 hex digits of its SHA-1: the HD pack's movie for it is
-<index>_<key>.mp4 (the port matches the key, so a movie the same on another release finds it). Also <out>/movies.txt,
+<index> its place in MOVIE.AFS (two digits) and <key> the CRC-32 of its first 64 KB then its size (4 bytes, little-endian)
+in 8 hex digits: the movie pack's file for it is movie_pack/<index>_<key>.mp4 (bozo/port/sc3_movies.cpp; H.264, one
+picture for each of the disc's, the sound left to the disc's). Full-screen movies only (640 wide): the smaller ones
+are the menus' previews, shown at the game's texture size. Also <out>/movies.txt,
 one line a movie: its file, its size, its name in MOVIE.AFS's name table if it has one, and its picture's size and
 frame rate as its first MPEG sequence header gives them.
 
@@ -13,10 +15,10 @@ The output is the user's game data: it is never committed.
 """
 
 import argparse
-import hashlib
 import os
 import struct
 import sys
+import zlib
 
 SECTOR = 2048
 RATES = {1: '23.976', 2: '24', 3: '25', 4: '29.97', 5: '30', 6: '50', 7: '59.94', 8: '60'}
@@ -99,7 +101,7 @@ def main():
             continue
         f.seek(base + off)
         data = f.read(length)
-        key = hashlib.sha1(data).hexdigest()[:8]
+        key = '%08x' % zlib.crc32(struct.pack('<I', length), zlib.crc32(data[:65536]))
         name = '%02d_%s.sfd' % (i, key)
         with open(os.path.join(a.out, name), 'wb') as o:
             o.write(data)
