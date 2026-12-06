@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
+#include <mutex>
+#include <string>
 
 namespace sc3::options
 {
@@ -65,4 +67,25 @@ namespace sc3::options
     void setModernStart(bool on) { g_modernStart.store(on, std::memory_order_relaxed); }
     int movieVolume() { return g_movieVolume.load(std::memory_order_relaxed); }
     void setMovieVolume(int percent) { g_movieVolume.store(std::clamp(percent, 0, 100), std::memory_order_relaxed); }
+
+    namespace
+    {
+        std::mutex g_languageMutex;
+        std::string g_language = []
+        {
+            const char *setting = std::getenv("SC3_LANGUAGE");
+            return std::string(setting ? setting : "");
+        }();
+    }
+
+    std::string language()
+    {
+        std::lock_guard<std::mutex> lock(g_languageMutex);
+        return g_language;
+    }
+    void setLanguage(const std::string &code)
+    {
+        std::lock_guard<std::mutex> lock(g_languageMutex);
+        g_language = code;
+    }
 }
