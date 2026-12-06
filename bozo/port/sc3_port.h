@@ -150,7 +150,8 @@ namespace sc3
         void tick(PS2Runtime *runtime);
         // A smaller movie's current picture by Sofdec handle, for the 2D builders: RGBA rows (alpha 0x80 = 1.0), nothing copied while `known` is
         // its number.
-        bool picture(PS2Runtime *runtime, uint32_t handle, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number);
+        bool picture(PS2Runtime *runtime, uint32_t handle, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number,
+                     uint32_t &scale);
         std::shared_ptr<const bozo::render::Texture> fullScreenPicture(const float *placement, float rect[4], float view[4]);
         void shutdown();
         std::string unsaveable();

@@ -2,8 +2,10 @@
 // Sofdec's own player is never started: full-screen ones are drawn in the frame where the game draws them (0x217458) and
 // held as the renderer's backdrop for frames with no kick, smaller ones (menu previews) a picture the 2D builders ask for by
 // handle, their ADX soundtracks go to the mixer through the port's PCM stream. Any other start reports its end straight away.
-// A full-screen movie the player's movie pack has (movie_pack/<index>_<key>.mp4 beside the executable or in the user folder,
-// scripts/sc3_movies_extract.py) shows that file's pictures instead, one for each of the disc's, its sound the disc's.
+// A movie the player's movie pack has (movie_pack/<index>_<key>.mp4 beside the executable or in the user folder,
+// scripts/sc3_movies_extract.py) shows that file's pictures instead, one for each of the disc's, its sound the disc's: a
+// full-screen one any size, a texture one (the menus' previews, a mask movie's alpha in its bottom half) a whole number of
+// times the disc's size each way, the 2D drawing it where the game's texture is (twoD's scale).
 #include "sc3_draw.h"
 #include "sc3_film.h"
 
@@ -409,7 +411,8 @@ namespace sc3::movies
 
             // RGBA rows, alpha 0x80 = 1.0 or a mask movie's luma from the picture's bottom half. Nothing is copied while `known` is
             // still the current picture's number.
-            bool picture(bool alphaMovie, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number)
+            bool picture(bool alphaMovie, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number,
+                         uint32_t &scale)
             {
                 std::lock_guard<std::mutex> lock(m_mutex);
                 if (!m_active || m_fullScreen || m_current.empty())
@@ -418,6 +421,7 @@ namespace sc3::movies
                 width = m_width;
                 height = rows;
                 number = m_number;
+                scale = m_gameWidth != 0u ? std::max(1u, m_width / m_gameWidth) : 1u;
                 if (known == m_number)
                     return true;
                 rgba.resize(static_cast<size_t>(m_width) * rows);
@@ -611,9 +615,9 @@ namespace sc3::movies
                     if (video)
                         m_fullScreen = static_cast<uint32_t>(video->width) >= kFullScreenWidth;
                 }
-                // The pack's pictures for a full-screen movie (a preview's size is the game's texture's).
+                // The pack's pictures.
                 std::unique_ptr<PackMovie> pack;
-                if (video && m_fullScreen && !m_pack.empty())
+                if (video && !m_pack.empty())
                 {
                     pack = std::make_unique<PackMovie>();
                     if (!pack->open(m_pack))
@@ -642,6 +646,15 @@ namespace sc3::movies
                         out.gameHeight = static_cast<uint32_t>(frame->height);
                         if (pack && !pack->next(packFrame))
                             pack.reset(); // shorter than the disc's: the disc's pictures to the end
+                        // A texture movie's picture: the disc's size times a whole number each way, or the disc's pictures.
+                        if (pack && !m_fullScreen &&
+                            (packFrame->width % frame->width != 0 || packFrame->height % frame->height != 0 ||
+                             packFrame->width / frame->width != packFrame->height / frame->height || packFrame->width / frame->width > 8))
+                        {
+                            std::fprintf(stderr, "[sc3:movies] file %u: %dx%d is not a whole multiple of the disc's %dx%d, the disc's pictures shown\n",
+                                         m_file, packFrame->width, packFrame->height, frame->width, frame->height);
+                            pack.reset();
+                        }
                         const AVFrame *shown = pack ? packFrame : frame;
                         scaler = sws_getCachedContext(scaler, shown->width, shown->height, static_cast<AVPixelFormat>(shown->format), shown->width,
                                                       shown->height, AV_PIX_FMT_RGBA, SWS_BILINEAR, nullptr, nullptr, nullptr);
@@ -995,13 +1008,14 @@ namespace sc3::movies
 #endif
     }
 
-    bool picture(PS2Runtime *runtime, uint32_t handle, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number)
+    bool picture(PS2Runtime *runtime, uint32_t handle, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number,
+                 uint32_t &scale)
     {
 #ifdef SC3_HAVE_FFMPEG
         const auto player = find(handle);
-        return player && player->picture(readWord(runtime, handle + kMwPlyCompoMode) == kMwPlyCompoAlpha, known, rgba, width, height, number);
+        return player && player->picture(readWord(runtime, handle + kMwPlyCompoMode) == kMwPlyCompoAlpha, known, rgba, width, height, number, scale);
 #else
-        (void)runtime, (void)handle, (void)known, (void)rgba, (void)width, (void)height, (void)number;
+        (void)runtime, (void)handle, (void)known, (void)rgba, (void)width, (void)height, (void)number, (void)scale;
         return false;
 #endif
     }
@@ -1064,8 +1078,8 @@ namespace sc3::movies
         runtime.registerFunction(addr::MwPlyRelCurFrm, &answered);
         runtime.registerFunction(addr::MwPlyIsNextFrmReady, &isNextFrmReady);
 #ifdef SC3_HAVE_FFMPEG
-        twoD::setMoviePictures([](uint32_t handle, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number)
-                               { return g_runtime && picture(g_runtime, handle, known, rgba, width, height, number); });
+        twoD::setMoviePictures([](uint32_t handle, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number,
+                                  uint32_t &scale) { return g_runtime && picture(g_runtime, handle, known, rgba, width, height, number, scale); });
         runtime.registerFunction(addr::MwPlyStartAfs, &startAfs);
         runtime.registerFunction(addr::MwPlyStartAfsLp, &startAfsLp);
         runtime.registerFunction(addr::MwPlyStop, &stopCall);
