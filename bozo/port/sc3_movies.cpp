@@ -121,6 +121,8 @@ namespace sc3::movies
 
         std::filesystem::path moviePackFile(uint32_t file, uint32_t key)
         {
+            if (!options::moviePack())
+                return {};
             char name[32];
             std::snprintf(name, sizeof(name), "%02u_%08x.mp4", file, key);
             std::error_code ec;
