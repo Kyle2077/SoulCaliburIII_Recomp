@@ -31,6 +31,7 @@ namespace sc3::settings
             bool modernStart = false;
             int movieVolume = 100;
             std::string language;
+            bool quickSaves = false;
         };
         Saved g_saved;
         std::string g_status;
@@ -46,6 +47,8 @@ namespace sc3::settings
         constexpr const char *kMovieVolume = "SC3_MOVIE_VOLUME";
         constexpr const char *kLanguage = "SC3_LANGUAGE";
         constexpr const char *kLanguageNames[] = {"English", "Fran\xc3\xa7" "ais", "Deutsch", "Espa\xc3\xb1" "ol", "Italiano"};
+        constexpr const char *kQuickSaves = "SC3_QUICK_SAVES";
+        constexpr bool kRae = std::string_view(region::kSerial).find("RAE") != std::string_view::npos;
 
         std::filesystem::path configPath()
         {
@@ -119,6 +122,8 @@ namespace sc3::settings
                     options::parseVolume(value.c_str(), g_saved.movieVolume);
                 else if (name == "language" && options::languageCode(value))
                     g_saved.language = value;
+                else if (name == "quick_saves")
+                    parseOnOff(value, g_saved.quickSaves);
             }
         }
 
@@ -141,6 +146,8 @@ namespace sc3::settings
                     "# modern_start: on (with a save, the memory card's screens hidden under a loading screen) or off (the game's own).\n"
                     "# movie_volume (SC3_MOVIE_VOLUME overrides it): the movies' sound, 0 to 100 (percent; 100 as the game has it).\n"
                     "# language, the European disc only: en, fr, de, es or it (at the next launch; none: English).\n"
+                    "# quick_saves, R-AE only (SC3_QUICK_SAVES overrides it): on (the memory card's messages that only tell not shown,\n"
+                    "# not waited on, silent) or off (the game's own).\n"
                     "\n[sc3]\n"
                  << "deflicker = " << (g_saved.deflicker ? "on" : "off") << "\n"
                  << "mipmaps = " << (g_saved.mipmaps ? "on" : "off") << "\n"
@@ -151,7 +158,8 @@ namespace sc3::settings
                  << "wide_zoom = " << (g_saved.wideZoom ? "on" : "off") << "\n"
                  << "modern_start = " << (g_saved.modernStart ? "on" : "off") << "\n"
                  << "movie_volume = " << g_saved.movieVolume << "\n"
-                 << "language = " << g_saved.language << "\n";
+                 << "language = " << g_saved.language << "\n"
+                 << "quick_saves = " << (g_saved.quickSaves ? "on" : "off") << "\n";
             return static_cast<bool>(file);
         }
 
@@ -270,6 +278,14 @@ namespace sc3::settings
             option("Modern start-up", kModernStart, &options::modernStart, &options::setModernStart, &Saved::modernStart,
                    "With a save on the card, its checks hidden under a loading screen, the logos skipped at a press (applies at "
                    "the next launch). Off: the game's own start-up.");
+            if (kRae)
+            {
+                ImGui::SeparatorText("Memory card");
+                option("Quick saves", kQuickSaves, &options::quickSaves, &options::setQuickSaves, &Saved::quickSaves,
+                       "The memory card's messages that only tell (checking, loading, saving) not shown, their waits and sounds "
+                       "left out, a \"Please wait\" box instead (applies at once). Its questions and errors as the game has them. "
+                       "Off: the game's own.");
+            }
             if (!g_status.empty())
                 ImGui::TextDisabled("%s", g_status.c_str());
         }
@@ -297,6 +313,8 @@ namespace sc3::settings
         if (!volumeAtLaunch())
             options::setMovieVolume(g_saved.movieVolume);
         options::setSavedLanguage(g_saved.language);
+        if (!environment(kQuickSaves))
+            options::setQuickSaves(g_saved.quickSaves);
         bozo::app::ui::registerTab("Game", &draw);
     }
 }

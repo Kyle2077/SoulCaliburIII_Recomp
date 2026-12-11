@@ -52,6 +52,12 @@ namespace sc3::options
             parseVolume(std::getenv("SC3_MOVIE_VOLUME"), percent);
             return percent;
         }();
+        // Quick saves (R-AE builds): off by default, the memory card's messages as the game has them.
+        std::atomic<bool> g_quickSaves = []
+        {
+            const char *setting = std::getenv("SC3_QUICK_SAVES");
+            return setting && *setting != '\0' && *setting != '0';
+        }();
     }
 
     bool deflicker() { return g_deflicker.load(std::memory_order_relaxed); }
@@ -89,4 +95,6 @@ namespace sc3::options
         std::lock_guard<std::mutex> lock(g_languageMutex);
         g_language = chosen(code);
     }
+    bool quickSaves() { return g_quickSaves.load(std::memory_order_relaxed); }
+    void setQuickSaves(bool on) { g_quickSaves.store(on, std::memory_order_relaxed); }
 }
