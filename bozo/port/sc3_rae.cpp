@@ -9,7 +9,7 @@
 //
 // And a guard over the PAL code R-AE runs: Astaroth's 8th costume (an R-AE addition) brought the game down at the
 // character select (setMotion below).
-#include "sc3_port.h"
+#include "sc3_draw.h"
 
 #include <cstdio>
 #include <cstring>
@@ -62,25 +62,7 @@ namespace sc3::rae
             ctx->pc = 0x2E35B0u;
         }
 
-        // Astaroth's 8th costume brings the game down at the character select (seen twice: 0x1B4460 writing at
-        // 0xFFFD3EC4). 0x1B4460 (a0: a fighter, a1: a motion slot, read signed from the fighter, a2: the motion, its bank
-        // in the top 4 bits) sets the slot at a0 + a1 * 0xB0 + 0x1740 from the bank's table at a0 + bank * 4 + 0x403C:
-        // with that costume a1 or a0 is out of the fighter, the slot out of the memory. Such a call is left out (the slot
-        // set nowhere: on the PS2 the write goes to no memory either), told a few times; any other goes to the PAL's own
-        // code, untouched.
         constexpr uint32_t kSetMotion = 0x001B4460u;
-
-        RecompiledFunction setMotionOriginal()
-        {
-            static const RecompiledFunction original = []() -> RecompiledFunction
-            {
-                for (size_t i = 0; i < sc3_function_count; ++i)
-                    if (sc3_function_table[i].address == kSetMotion)
-                        return sc3_function_table[i].function;
-                return nullptr;
-            }();
-            return original;
-        }
 
         void setMotion(uint8_t *rdram, R5900Context *ctx, Runtime *runtime)
         {
@@ -101,7 +83,8 @@ namespace sc3::rae
                 ctx->pc = getRegU32(ctx, 31);
                 return;
             }
-            setMotionOriginal()(rdram, ctx, runtime);
+            static const RecompiledFunction original = guestFunction(kSetMotion);
+            original(rdram, ctx, runtime);
         }
     }
 
