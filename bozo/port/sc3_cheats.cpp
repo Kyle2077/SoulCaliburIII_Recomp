@@ -103,6 +103,7 @@ namespace sc3::cheats
         // health of the last frame end).
         const uint32_t back = g_sendBack.load(std::memory_order_relaxed);
         static float s_before[kSides] = {-1.0f, -1.0f};
+        static uint32_t s_given[kSides] = {};
         uint32_t bySide[kSides] = {};
         for (uint32_t i = 0; i < kSides; ++i)
         {
@@ -114,11 +115,14 @@ namespace sc3::cheats
             if (!(back >> side & 1u))
                 continue;
             const uint32_t own = bySide[side], other = bySide[side ^ 1u];
+            if (!own || !other)
+                continue;
             const uint32_t ownOut = get<uint32_t>(rdram, own + kOut), otherOut = get<uint32_t>(rdram, other + kOut);
-            if (ownOut != 0u && ownOut <= 8u && otherOut == 0u)
+            if (ownOut != 0u && ownOut <= 8u && otherOut == 0u && ownOut != s_given[side])
             {
                 put(rdram, own + kOut, 0u);
                 put(rdram, other + kOut, ownOut);
+                s_given[side ^ 1u] = ownOut;
                 if (g_log)
                     std::fprintf(stderr, "[sc3:cheats] frame %u: %uP out (%u), made %uP's\n", get<uint32_t>(rdram, addr::FrameNumber), side + 1,
                                  ownOut, (side ^ 1u) + 1);
@@ -133,6 +137,7 @@ namespace sc3::cheats
                     for (const uint32_t copy : kHealthCopies)
                         put(rdram, other + copy, 0.0f);
                     put(rdram, other + kOut, 1u);
+                    s_given[side ^ 1u] = 1u;
                     if (g_log)
                         std::fprintf(stderr, "[sc3:cheats] frame %u: %uP hit, %uP knocked out\n", get<uint32_t>(rdram, addr::FrameNumber), side + 1,
                                      (side ^ 1u) + 1);
@@ -140,7 +145,11 @@ namespace sc3::cheats
             }
         }
         for (uint32_t side = 0; side < kSides; ++side)
+        {
             s_before[side] = fight && bySide[side] ? get<float>(rdram, bySide[side] + kHealth) : -1.0f;
+            if (!fight || !bySide[side] || get<uint32_t>(rdram, bySide[side] + kOut) == 0u)
+                s_given[side] = 0u;
+        }
         bool changed = false;
         for (uint32_t i = 0; i < kSides; ++i)
         {
