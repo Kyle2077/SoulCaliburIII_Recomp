@@ -7,6 +7,8 @@
 // count is the Renderer's stencil.
 #include "sc3_draw.h"
 
+#include "bozo/app/determinism.h"
+
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -182,15 +184,7 @@ namespace sc3::offscreen
             const uint32_t w = std::min<uint32_t>(getRegU32(ctx, 9), 64u), h = std::min<uint32_t>(getRegU32(ctx, 10), 64u);
             const uint32_t dest = getRegU32(ctx, 6) & kRamMask;
             bozo::render::Renderer &renderer = bozo::render::Renderer::instance();
-            // PS2X_DETERMINISTIC=1 (reference runs, replays, a netplay): the block read as nothing drawn (the sun shows),
-            // never from the GPU. The depth read back is the frame the PC presented last or the one before, at the PC's
-            // resolution and anti-aliasing: two runs with the same pad script parted on the flare's strength (a few floats
-            // the flare keeps, in the title's demo fight), and two PCs with other settings would. A character before the
-            // sun no longer dims its flare in this mode.
-            static const bool deterministic = [] {
-                const char *e = std::getenv("PS2X_DETERMINISTIC");
-                return e && *e == '1';
-            }();
+            const bool deterministic = bozo::det::enabled();
             if (!deterministic)
                 renderer.wantDepth();
             for (uint32_t j = 0; j < h; ++j)
