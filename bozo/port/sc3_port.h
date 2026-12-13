@@ -12,6 +12,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using PS2Runtime = Runtime;
@@ -23,6 +24,7 @@ namespace bozo::render
 
 namespace sc3
 {
+    inline constexpr bool kEuropeanDisc = std::string_view(region::kBootElf) == "SCES_533.12";
     using Registry = bozo::port::Registry;
 
     constexpr uint32_t kEntry = 0x100008u;
@@ -188,9 +190,10 @@ namespace sc3
         void setDeflicker(bool on);
         void setMipmaps(bool on);
         // The European disc's language (en, fr, de, es, it; "" the console's, English): SC3_LANGUAGE, else the settings
-        // window's (Game tab, sc3.ini). Taken at the game's start (applyLanguage): a change is for the next launch.
+        // window's (Game tab, sc3.ini), else SC3_LANGUAGE_DEFAULT (SC3 Launcher's, from the system's language). Taken at
+        // the game's start (applyLanguage): a change is for the next launch.
         std::string language();
-        void setLanguage(const std::string &code);
+        void setSavedLanguage(const std::string &code);
         bool palDialog();
         void setPalDialog(bool on);
         bool thxFilm();

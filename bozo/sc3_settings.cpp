@@ -1,5 +1,6 @@
 #include "sc3_settings.h"
 
+#include "sc3_language.h"
 #include "sc3_port.h"
 #include "sc3_volume.h"
 
@@ -29,7 +30,7 @@ namespace sc3::settings
             bool wideStart = true;
             bool modernStart = false;
             int movieVolume = 100;
-            std::string language; // en, fr, de, es, it ("": the console's, English)
+            std::string language;
         };
         Saved g_saved;
         std::string g_status;
@@ -38,14 +39,12 @@ namespace sc3::settings
         constexpr const char *kMipmaps = "SC3_MIPMAPS";
         constexpr const char *kPalDialog = "SC3_PAL_DIALOG";
         constexpr const char *kThxFilm = "SC3_THX_FILM";
-        constexpr bool kEuropeanDisc = std::string_view(region::kBootElf) == "SCES_533.12";
         constexpr const char *kWide2d = "SC3_WIDE_2D";
         constexpr const char *kWideZoom = "SC3_WIDE_ZOOM";
         constexpr const char *kWideStart = "SC3_WIDE_START";
         constexpr const char *kModernStart = "SC3_MODERN_START";
         constexpr const char *kMovieVolume = "SC3_MOVIE_VOLUME";
         constexpr const char *kLanguage = "SC3_LANGUAGE";
-        constexpr const char *kLanguageCodes[] = {"en", "fr", "de", "es", "it"};
         constexpr const char *kLanguageNames[] = {"English", "Fran\xc3\xa7" "ais", "Deutsch", "Espa\xc3\xb1" "ol", "Italiano"};
 
         std::filesystem::path configPath()
@@ -118,12 +117,8 @@ namespace sc3::settings
                     parseOnOff(value, g_saved.modernStart);
                 else if (name == "movie_volume")
                     options::parseVolume(value.c_str(), g_saved.movieVolume);
-                else if (name == "language")
-                {
-                    for (const char *code : kLanguageCodes)
-                        if (value == code)
-                            g_saved.language = code;
-                }
+                else if (name == "language" && options::languageCode(value))
+                    g_saved.language = value;
             }
         }
 
@@ -246,18 +241,24 @@ namespace sc3::settings
             ImGui::SeparatorText("Boot");
             if (kEuropeanDisc)
             {
+                const std::string chosen = options::language();
+                const bool atLaunch = environment(kLanguage) != nullptr;
                 int current = 0;
                 for (int i = 0; i < 5; ++i)
-                    if (options::language() == kLanguageCodes[i])
+                    if (chosen == options::kLanguageCodes[i])
                         current = i;
+                ImGui::BeginDisabled(atLaunch);
                 if (ImGui::Combo("Language", &current, kLanguageNames, 5))
                 {
-                    options::setLanguage(kLanguageCodes[current]);
-                    g_saved.language = kLanguageCodes[current];
+                    g_saved.language = options::kLanguageCodes[current];
+                    options::setSavedLanguage(g_saved.language);
                     saved();
                 }
+                ImGui::EndDisabled();
                 launchValue(kLanguage);
-                help("The game's language, the disc's own (applies at the next launch).");
+                help(atLaunch ? "The game's language, set for this launch by SC3 Launcher's settings (Game language) or the "
+                                "SC3_LANGUAGE variable."
+                              : "The game's language, the disc's own (applies at the next launch).");
             }
             if (kEuropeanDisc)
                 option("PAL50 / PAL60 question", kPalDialog, &options::palDialog, &options::setPalDialog, &Saved::palDialog,
@@ -295,8 +296,7 @@ namespace sc3::settings
             options::setModernStart(g_saved.modernStart);
         if (!volumeAtLaunch())
             options::setMovieVolume(g_saved.movieVolume);
-        if (!environment(kLanguage) && !g_saved.language.empty())
-            options::setLanguage(g_saved.language);
+        options::setSavedLanguage(g_saved.language);
         bozo::app::ui::registerTab("Game", &draw);
     }
 }
