@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Fixed
+- A stage's ambient sound was far too loud in the fight, and stayed so until the game was restarted, after moving
+  quickly through the stage select: each preview's fade-in started over from the level the previous one had
+  reached, so the level grew with every move.
+
 ## [0.4.1] - 2026-12-10
 
 ### Fixed
