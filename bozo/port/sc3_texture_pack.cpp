@@ -91,7 +91,7 @@ namespace sc3
         if (!file || std::memcmp(magic, texture_keys::kMagic, 8) != 0 || !texture_keys::read(file, archiveSize) ||
             !texture_keys::read(file, lists))
         {
-            std::fprintf(stderr, "[sc3] texture pack: %s is not an SC3KEYS1 index\n", path.c_str());
+            std::fprintf(stderr, "[sc3] texture pack: %s is not an SC3KEYS2 index\n", path.c_str());
             return false;
         }
         std::map<uint64_t, Leaf> leaves;
@@ -322,9 +322,17 @@ namespace sc3
                 bool(key.firstEntry & inferred) != fallback || (key.firstEntry & ~inferred) < entry.index ||
                 key.texels >= list.records->size())
                 continue;
-            if (fallback && key.paletteEntries && (key.palette >= list.records->size() ||
-                (*list.records)[key.palette].texels.size() < size_t{key.paletteEntries} * 4))
-                continue;
+            if (fallback)
+            {
+                const uint32_t psm = (*list.records)[key.texels].psm;
+                if (bozo::render::packs::psmIndexed(psm))
+                {
+                    const unsigned colours = bozo::render::packs::psmEightBit(psm) ? 256u : 16u;
+                    if (key.paletteEntries != colours || key.palette >= list.records->size() ||
+                        (*list.records)[key.palette].texels.size() < colours * 4u)
+                        continue;
+                }
+            }
             std::lock_guard<std::mutex> lock(m_mutex);
             return game ? live(list, key, *game) : decoded(list, key);
         }

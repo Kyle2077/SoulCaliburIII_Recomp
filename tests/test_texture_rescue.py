@@ -1,5 +1,10 @@
 """A part selects a texture uploaded by a different model in the same leaf."""
+import os
+from pathlib import Path
+import shutil
 import struct
+import subprocess
+import tempfile
 import unittest
 
 from test_2d_pack import BLUE, CBP, RED, SIDE, TBP, TEX0, qword, texture_file, transfer
@@ -47,6 +52,21 @@ class TextureRescue(unittest.TestCase):
         self.assertFalse(pack.written_there(gs, tex0))
         gs.written[TBP * 256 + 3] = 1
         self.assertTrue(pack.written_there(gs, tex0))
+
+
+class TextureLookup(unittest.TestCase):
+    def test_native_lookup(self):
+        root = Path(__file__).resolve().parents[1]
+        engine = Path(os.environ.get('BOZO_ENGINE_DIR') or root / 'BozoEngine') / 'runtime'
+        compiler = shutil.which('g++') or shutil.which('clang++')
+        if not compiler or not (engine / 'render/texture_pack.cpp').is_file():
+            self.skipTest('requires BozoEngine and a C++20 compiler')
+        with tempfile.TemporaryDirectory() as folder:
+            exe = Path(folder) / ('lookup.exe' if os.name == 'nt' else 'lookup')
+            subprocess.run([compiler, '-std=c++20', '-I', engine / 'include', root / 'tests/texture_lookup.cpp',
+                            root / 'bozo/port/sc3_texture_pack.cpp', engine / 'render/texture_pack.cpp',
+                            engine / 'render/mapped_file.cpp', '-o', exe], check=True)
+            subprocess.run([exe], check=True)
 
 
 if __name__ == '__main__':
