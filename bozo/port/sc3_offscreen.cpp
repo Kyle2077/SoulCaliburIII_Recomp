@@ -7,6 +7,8 @@
 // count is the Renderer's stencil.
 #include "sc3_draw.h"
 
+#include "bozo/app/determinism.h"
+
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -182,13 +184,21 @@ namespace sc3::offscreen
             const uint32_t w = std::min<uint32_t>(getRegU32(ctx, 9), 64u), h = std::min<uint32_t>(getRegU32(ctx, 10), 64u);
             const uint32_t dest = getRegU32(ctx, 6) & kRamMask;
             bozo::render::Renderer &renderer = bozo::render::Renderer::instance();
-            renderer.wantDepth();
+            const bool deterministic = bozo::det::enabled();
+            if (!deterministic)
+                renderer.wantDepth();
             for (uint32_t j = 0; j < h; ++j)
                 for (uint32_t i = 0; i < w; ++i)
                 {
                     uint32_t z = 0;
-                    renderer.depthAt(kOffsetX + static_cast<float>(x + static_cast<int32_t>(i)), kOffsetY + static_cast<float>(y + static_cast<int32_t>(j)), z);
+                    if (!deterministic)
+                        renderer.depthAt(kOffsetX + static_cast<float>(x + static_cast<int32_t>(i)), kOffsetY + static_cast<float>(y + static_cast<int32_t>(j)), z);
                     z &= 0xFFFFFFu;
+                    // The far scenery (1 / w under 0.004: Z under about 5500) read as nothing drawn: the sun sits among
+                    // it, and its see-through layers (the Egyptian sea's glitter, clouds), their depth written a little
+                    // nearer, covered the sun in the probe from frame to frame: the flare came and went.
+                    if (z < 5500u)
+                        z = 0u;
                     std::memcpy(rdram + dest + (j * w + i) * 4u, &z, 4);
                 }
             ctx->pc = getRegU32(ctx, 31);
