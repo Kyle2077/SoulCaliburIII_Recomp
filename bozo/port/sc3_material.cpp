@@ -297,7 +297,7 @@ namespace sc3::draw
         {
             const TexturePtr image = gs.texture;
             // A movie pack's picture counts `scale` texels for each of the game's: the window in the game's texels.
-            const uint32_t scale = twoD::movieScale(image->key);
+            const uint32_t scale = std::max(1u, gs.textureScale);
             const uint32_t width = image->width / scale, height = image->height / scale;
             const uint64_t clamp = gs.clamp;
             const Window u = windowOf(static_cast<uint32_t>(clamp & 3u), static_cast<uint32_t>((clamp >> 4) & 0x3FFu), static_cast<uint32_t>((clamp >> 14) & 0x3FFu), width);

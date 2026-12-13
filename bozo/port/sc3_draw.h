@@ -84,6 +84,7 @@ namespace sc3
             uint64_t tex1 = 0, clamp = 0, alpha = 0x44u, test = 0;
             bool testFromTarget = false; // TEST as the draws before it left it
             std::shared_ptr<const bozo::render::Texture> texture;
+            uint32_t textureScale = 1; // the texture's texels for each of the game's: a movie pack's picture, else 1
             // A page the game drew rather than uploaded: 0 the frame so far, else the Renderer's target of that number; its size in GS pixels.
             int8_t frameSource = -1;
             uint16_t sourceWidth = 0, sourceHeight = 0;
@@ -205,14 +206,6 @@ namespace sc3
         using MoviePicture = bool (*)(uint32_t handle, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height,
                                       uint32_t &number, uint32_t &scale);
         void setMoviePictures(MoviePicture pictures);
-        // A small movie's picture's texture key: kMovieKey, its scale from kMovieScaleShift, the player handle.
-        constexpr uint64_t kMovieKey = 1ull << 63;
-        constexpr uint32_t kMovieScaleShift = 56u;
-        // A texture's size over what the game's texture coordinates count in: a movie pack's picture's scale, else 1.
-        inline uint32_t movieScale(uint64_t key)
-        {
-            return (key & kMovieKey) != 0u ? std::max(1u, static_cast<uint32_t>((key >> kMovieScaleShift) & 0x7Fu)) : 1u;
-        }
         // The 2D draws this player's pictures from the decoder: they need not be written into the game's memory.
         bool drawsMovie(uint32_t handle);
         void frameDone();
