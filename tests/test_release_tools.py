@@ -586,6 +586,15 @@ class LinuxBuildTests(unittest.TestCase):
             self.assertEqual(args.fetch_cache, str(kit / 'deps'))
 
 
+class LauncherTests(unittest.TestCase):
+    def test_language_variables_are_the_ones_the_game_reads(self):
+        launcher = (ROOT / 'launcher' / 'src' / 'main.cpp').read_text(encoding='utf-8')
+        options = (ROOT / 'bozo' / 'port' / 'sc3_options.cpp').read_text(encoding='utf-8')
+        sets = set(re.findall(r'setEnv\("(SC3_LANGUAGE\w*)"', launcher))
+        self.assertEqual(sets, {'SC3_LANGUAGE', 'SC3_LANGUAGE_DEFAULT'})
+        self.assertEqual(sets, set(re.findall(r'getenv\("(SC3_LANGUAGE\w*)"\)', options)))
+
+
 class RecompLauncherTests(unittest.TestCase):
     """recomplauncher.json (RecompLauncher's manifest, recomplauncher.com/sdk) and what it runs. Adapted from
     DC_Recomp's (TheBozos/DC_Recomp#67)."""
