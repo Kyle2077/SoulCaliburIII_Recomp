@@ -1,9 +1,11 @@
 #include "../bozo/port/sc3_group_fade.h"
 #include <cassert>
+#include <initializer_list>
 
 struct Game
 {
-    float level = 0.9f, volume = 0.9f, target = 0.0f, step = 0.0f;
+    bool ownLevel = false;
+    float level = 0.9f, volume = 0.9f, target = 0.0f, step = 0.0f, own = 0.0f;
     int frames = 0, count = 0;
     bool running = false;
 
@@ -16,6 +18,7 @@ struct Game
         step = (to - from) / static_cast<float>(n);
         frames = n;
         count = 0;
+        own = from;
         level = from;
     }
     void frame()
@@ -23,7 +26,7 @@ struct Game
         if (running)
         {
             if (count++ < frames)
-                level = volume + step;
+                level = ownLevel ? own += step : volume + step;
             else
             {
                 level = target;
@@ -40,28 +43,31 @@ int main()
     assert(sc3::audio::fadeTarget(true, 0.9f, 0.3f, 0.3f) == 0.9f);
     assert(sc3::audio::fadeTarget(true, 0.9f, 0.3f, 0.0f) == 0.0f);
 
-    Game game;
-    for (int move = 0; move < 10; ++move)
+    for (const bool ownLevel : {false, true})
     {
-        game.fade(120, 0.0f, game.level);
-        assert(game.volume == 0.0f && game.target == 0.9f);
-        for (int i = 0; i < 39; ++i)
+        Game game{ownLevel};
+        for (int move = 0; move < 10; ++move)
+        {
+            game.fade(120, 0.0f, game.level);
+            assert(game.volume == 0.0f && game.target == 0.9f);
+            for (int i = 0; i < 39; ++i)
+            {
+                game.frame();
+                assert(game.volume <= 0.9f);
+            }
+            assert(game.running && game.level > 0.29f && game.level < 0.3f);
+        }
+        for (int i = 0; i < 82; ++i)
         {
             game.frame();
-            assert(game.volume <= 0.9f);
+            assert(game.volume <= 0.9001f);
         }
-        assert(game.running && game.level > 0.29f && game.level < 0.3f);
-    }
-    for (int i = 0; i < 82; ++i)
-    {
-        game.frame();
-        assert(game.volume <= 0.9001f);
-    }
-    assert(!game.running && game.level == 0.9f && game.volume == 0.9f);
+        assert(!game.running && game.level == 0.9f && game.volume == 0.9f);
 
-    game.fade(120, 0.0f, game.level);
-    for (int i = 0; i < 121; ++i)
-        game.frame();
-    assert(!game.running && game.level == 0.9f);
+        game.fade(120, 0.0f, game.level);
+        for (int i = 0; i < 121; ++i)
+            game.frame();
+        assert(!game.running && game.level == 0.9f);
+    }
     return 0;
 }
