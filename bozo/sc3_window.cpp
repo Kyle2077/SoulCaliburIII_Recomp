@@ -292,6 +292,7 @@ int main(int argc, char **argv)
         opt.cardDir = (folder.empty() ? bozo::app::userDirectory() : bozo::app::userDirectory() / folder).string();
     }
     sc3::twoD::setCardFolder(opt.cardDir);
+    sc3::movies::setPackFolders({bozo::app::executableDirectory(), bozo::app::userDirectory()});
     sc3::loading::setCard(opt.cardDir);
     {
         uint32_t width = 0, height = 0;

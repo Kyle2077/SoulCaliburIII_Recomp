@@ -11,7 +11,6 @@
 #include "sc3_film.h"
 #include "sc3_movie_pack.h"
 
-#include "bozo/app/app.h"
 
 #include "bozo/audio/port_stream.h"
 #include "bozo/libs/cd.h"
@@ -34,6 +33,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 extern "C"
@@ -108,14 +108,22 @@ namespace sc3::movies
             std::vector<uint8_t> rgba;
         };
 
-        // The movie_pack folders there are, the game's own first; none with the HD movies off.
+        std::mutex g_packMutex;
+        std::vector<std::filesystem::path> g_packParents;
+
+        // The movie_pack folders there are, in the order given to setPackFolders; none with the HD movies off.
         std::vector<std::filesystem::path> moviePackFolders()
         {
             std::vector<std::filesystem::path> folders;
             if (!options::moviePack())
                 return folders;
+            std::vector<std::filesystem::path> parents;
+            {
+                std::lock_guard<std::mutex> lock(g_packMutex);
+                parents = g_packParents;
+            }
             std::error_code ec;
-            for (const std::filesystem::path &folder : {bozo::app::executableDirectory(), bozo::app::userDirectory()})
+            for (const std::filesystem::path &folder : parents)
                 if (!folder.empty() && std::filesystem::is_directory(folder / "movie_pack", ec))
                     folders.push_back(folder / "movie_pack");
             return folders;
@@ -1069,6 +1077,12 @@ namespace sc3::movies
         (void)placement, (void)rect, (void)view;
 #endif
         return nullptr;
+    }
+
+    void setPackFolders(std::vector<std::filesystem::path> folders)
+    {
+        std::lock_guard<std::mutex> lock(g_packMutex);
+        g_packParents = std::move(folders);
     }
 
     void shutdown()

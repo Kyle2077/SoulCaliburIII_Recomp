@@ -10,6 +10,7 @@
 #include "sc3_functions.h"
 #include "sc3_region.h"
 
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -146,6 +147,8 @@ namespace sc3
     namespace movies
     {
         void install(Registry &runtime);
+        // The folders a movie_pack folder is looked for in, the first that has a movie's file winning. None: the disc's movies.
+        void setPackFolders(std::vector<std::filesystem::path> folders);
         // At every frame end: the movies' clocks, pictures and soundtracks.
         void tick(PS2Runtime *runtime);
         // A smaller movie's current picture by Sofdec handle, for the 2D builders: RGBA rows (alpha 0x80 = 1.0), nothing copied while `known` is
