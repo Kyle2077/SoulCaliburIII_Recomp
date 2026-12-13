@@ -6,8 +6,12 @@
 // store it at +0x1C8 of the fighter's structure, then go back where the original code went:
 //   0x19108C j 0x5B2000 (was jal 0x1A5F98): v1, s0; then jal 0x1A5F98 and back to 0x191094.
 //   0x2E33D8 j 0x5B2080: v0, s1; then back to 0x2E35B0.
-#include "sc3_port.h"
+//
+// And a guard over the PAL code R-AE runs: Astaroth's 8th costume (an R-AE addition) brought the game down at the
+// character select (setMotion below).
+#include "sc3_draw.h"
 
+#include <cstdio>
 #include <cstring>
 
 namespace sc3::rae
@@ -57,6 +61,31 @@ namespace sc3::rae
             store16(rdram, getRegU32(ctx, 17) + 0x1C8u, v0);
             ctx->pc = 0x2E35B0u;
         }
+
+        constexpr uint32_t kSetMotion = 0x001B4460u;
+
+        void setMotion(uint8_t *rdram, R5900Context *ctx, Runtime *runtime)
+        {
+            const uint32_t fighter = getRegU32(ctx, 4), motion = getRegU32(ctx, 6);
+            const int32_t slot = static_cast<int32_t>(getRegU32(ctx, 5));
+            const uint32_t at = fighter + static_cast<uint32_t>(slot) * 0xB0u + 0x1740u;
+            const uint32_t table = fighter + ((motion & 0xF000u) >> 10) + 0x403Cu;
+            constexpr uint32_t kRam = 0x02000000u;
+            if ((at & 0x1FFFFFFFu) >= kRam || (table & 0x1FFFFFFFu) >= kRam || slot < 0)
+            {
+                static int told = 0;
+                if (told < 8)
+                {
+                    ++told;
+                    std::fprintf(stderr, "[sc3:rae] 0x1B4460 left out (would write at %#x): fighter %#x slot %d motion %#x, from %#x\n",
+                                 at, fighter, slot, motion, getRegU32(ctx, 31));
+                }
+                ctx->pc = getRegU32(ctx, 31);
+                return;
+            }
+            static const RecompiledFunction original = guestFunction(kSetMotion);
+            original(rdram, ctx, runtime);
+        }
     }
 
     void install(Registry &runtime)
@@ -64,6 +93,7 @@ namespace sc3::rae
 #ifdef SC3_RAE
         runtime.registerFunction(0x5B2000u, &fighterSlotA);
         runtime.registerFunction(0x5B2080u, &fighterSlotB);
+        runtime.registerFunction(0x1B4460u, &setMotion);
 #else
         (void)runtime;
 #endif
