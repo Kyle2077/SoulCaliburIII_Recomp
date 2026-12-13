@@ -1145,12 +1145,17 @@ namespace sc3::fonts
                 int read = 0;
                 if (std::sscanf(item.c_str(), "%d,%d,%d,%n", &l.dx, &l.dy, &l.width, &read) != 3)
                     return false;
+                constexpr int kFar = 2048;
+                if (l.dx < -kFar || l.dx > kFar || l.dy < -kFar || l.dy > kFar || l.width < 0 || l.width > kFar)
+                    return false;
                 std::string letters = item.substr(static_cast<size_t>(read));
                 if (letters != "-")
                 {
                     std::istringstream codes(letters);
                     for (std::string code; std::getline(codes, code, '.');)
                         l.text.push_back(static_cast<char32_t>(std::strtoul(code.c_str(), nullptr, 10)));
+                    if (l.text.size() > 256u)
+                        return false;
                 }
                 lines.push_back(std::move(l));
             }
