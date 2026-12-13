@@ -32,6 +32,7 @@ namespace sc3::settings
             int movieVolume = 100;
             std::string language;
             bool quickSaves = false;
+            bool moviePack = true;
         };
         Saved g_saved;
         std::string g_status;
@@ -49,6 +50,7 @@ namespace sc3::settings
         constexpr const char *kLanguageNames[] = {"English", "Fran\xc3\xa7" "ais", "Deutsch", "Espa\xc3\xb1" "ol", "Italiano"};
         constexpr const char *kQuickSaves = "SC3_QUICK_SAVES";
         constexpr bool kRae = std::string_view(region::kSerial).find("RAE") != std::string_view::npos;
+        constexpr const char *kMoviePack = "SC3_MOVIE_PACK";
 
         std::filesystem::path configPath()
         {
@@ -124,6 +126,8 @@ namespace sc3::settings
                     g_saved.language = value;
                 else if (name == "quick_saves")
                     parseOnOff(value, g_saved.quickSaves);
+                else if (name == "movie_pack")
+                    parseOnOff(value, g_saved.moviePack);
             }
         }
 
@@ -136,7 +140,8 @@ namespace sc3::settings
             if (!file)
                 return false;
             file << "# Soulcalibur III's own settings (the Game tab of the settings window, F2, writes this file; SC3_NO_DEFLICKER,\n"
-                    "# SC3_MIPMAPS, SC3_PAL_DIALOG, SC3_THX_FILM, SC3_WIDE_START, SC3_WIDE_2D, SC3_WIDE_ZOOM and SC3_MODERN_START\n"
+                    "# SC3_MIPMAPS, SC3_PAL_DIALOG, SC3_THX_FILM, SC3_WIDE_START, SC3_WIDE_2D, SC3_WIDE_ZOOM, SC3_MODERN_START and\n"
+                    "# SC3_MOVIE_PACK\n"
                     "# override it). deflicker: on (the PS2's anti-flicker filter, each line blurred over three as for a TV) or off (a\n"
                     "# sharper picture). mipmaps: on (stage textures sampled with the game's own mip levels) or off (level 0 only).\n"
                     "# pal_dialog, the European disc only: on (its PAL50 / PAL60 question at boot) or off (PAL60 without asking).\n"
@@ -148,6 +153,7 @@ namespace sc3::settings
                     "# language, the European disc only: en, fr, de, es or it (at the next launch; none: English).\n"
                     "# quick_saves, R-AE only (SC3_QUICK_SAVES overrides it): on (the memory card's messages that only tell not shown,\n"
                     "# not waited on, silent) or off (the game's own).\n"
+                    "# movie_pack: on (the HD movies of movie_pack/, when there are some) or off (the disc's).\n"
                     "\n[sc3]\n"
                  << "deflicker = " << (g_saved.deflicker ? "on" : "off") << "\n"
                  << "mipmaps = " << (g_saved.mipmaps ? "on" : "off") << "\n"
@@ -159,7 +165,8 @@ namespace sc3::settings
                  << "modern_start = " << (g_saved.modernStart ? "on" : "off") << "\n"
                  << "movie_volume = " << g_saved.movieVolume << "\n"
                  << "language = " << g_saved.language << "\n"
-                 << "quick_saves = " << (g_saved.quickSaves ? "on" : "off") << "\n";
+                 << "quick_saves = " << (g_saved.quickSaves ? "on" : "off") << "\n"
+                 << "movie_pack = " << (g_saved.moviePack ? "on" : "off") << "\n";
             return static_cast<bool>(file);
         }
 
@@ -286,6 +293,10 @@ namespace sc3::settings
                        "left out, a \"Please wait\" box instead (applies at once). Its questions and errors as the game has them. "
                        "Off: the game's own.");
             }
+            ImGui::SeparatorText("Movies");
+            option("HD movies", kMoviePack, &options::moviePack, &options::setMoviePack, &Saved::moviePack,
+                   "The upscaled movies of the movie_pack folder (next to the game or in the user folder), in place of the "
+                   "disc's (from the next movie). Off: the disc's.");
             if (!g_status.empty())
                 ImGui::TextDisabled("%s", g_status.c_str());
         }
@@ -315,6 +326,8 @@ namespace sc3::settings
         options::setSavedLanguage(g_saved.language);
         if (!environment(kQuickSaves))
             options::setQuickSaves(g_saved.quickSaves);
+        if (!environment(kMoviePack))
+            options::setMoviePack(g_saved.moviePack);
         bozo::app::ui::registerTab("Game", &draw);
     }
 }

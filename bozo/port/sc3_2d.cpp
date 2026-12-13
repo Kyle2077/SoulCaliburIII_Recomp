@@ -71,6 +71,7 @@ namespace sc3
             bool hasAlpha = false, hasTest = false;
             uint32_t width = 0, height = 0;
             std::shared_ptr<const bozo::render::Texture> texture;
+            uint32_t textureScale = 1;
             int8_t frameSource = -1;
             uint16_t sourceWidth = 0, sourceHeight = 0;
             bool dropped = false;
@@ -165,7 +166,7 @@ namespace sc3
             // copies them to (0x217E28's destination), and the page blocks of the texture files pointing there.
             struct Movie
             {
-                uint32_t number = ~0u, slot = 0;
+                uint32_t number = ~0u, slot = 0, scale = 1;
                 uint64_t copied = 0; // the frame of the movie task's last copy
                 std::shared_ptr<bozo::render::Texture> picture;
             };
@@ -660,7 +661,7 @@ namespace sc3
 
         // ---- small movies: the host decoder's picture as the texture of the pages the movie task copies it into
 
-        std::shared_ptr<const bozo::render::Texture> moviePicture(uint32_t handle)
+        std::shared_ptr<const bozo::render::Texture> moviePicture(uint32_t handle, uint32_t &scale)
         {
             State &s = g_state;
             if (!s.moviePictures)
@@ -668,11 +669,17 @@ namespace sc3
             State::Movie &m = s.movies[handle];
             std::vector<uint32_t> rgba;
             uint32_t width = 0, height = 0, number = 0;
-            if (!s.moviePictures(handle, m.number, rgba, width, height, number) || width == 0u || height == 0u)
+            scale = 1;
+            if (!s.moviePictures(handle, m.number, rgba, width, height, number, scale) || width == 0u || height == 0u)
                 return nullptr;
-            if (number != m.number || !m.picture)
+            bool fresh = number != m.number || !m.picture;
+            // The same number at another size (another movie on the handle): its pixels were not given, asked for again.
+            if (!fresh && scale != m.scale)
+                fresh = s.moviePictures(handle, ~0u, rgba, width, height, number, scale) && width != 0u && height != 0u;
+            if (fresh)
             {
                 m.number = number;
+                m.scale = scale;
                 auto picture = std::make_shared<bozo::render::Texture>();
                 picture->width = width;
                 picture->height = height;
@@ -681,6 +688,7 @@ namespace sc3
                 picture->version = number;
                 m.picture = std::move(picture);
             }
+            scale = m.scale;
             return m.picture;
         }
 
@@ -690,10 +698,12 @@ namespace sc3
             const auto it = s.moviePages.find(block);
             if (it == s.moviePages.end())
                 return false;
-            std::shared_ptr<const bozo::render::Texture> picture = moviePicture(it->second);
+            uint32_t scale = 1;
+            std::shared_ptr<const bozo::render::Texture> picture = moviePicture(it->second, scale);
             if (!picture)
                 return false;
             out.texture = std::move(picture);
+            out.textureScale = scale;
             ++s.movieTextures;
             return true;
         }
@@ -967,6 +977,7 @@ namespace sc3
             m.alpha = alpha;
             m.testFromTarget = true;
             m.texture = page.texture;
+            m.textureScale = page.textureScale;
             m.frameSource = page.frameSource;
             m.sourceWidth = page.sourceWidth;
             m.sourceHeight = page.sourceHeight;
