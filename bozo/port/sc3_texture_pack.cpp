@@ -207,10 +207,10 @@ namespace sc3
     TexturePtr TextureKeys::live(const List &list, const Key &key, const GameData &game)
     {
         Live &live = m_live[{&key, game.leaf}];
-        if (live.frame == game.frame)
+        if (live.upload == game.upload)
             return live.texture;
-        const bool texelsDue = live.frame == ~0ull || ((game.frame + texture_keys::stableId(list, key)) & 7u) == 0u;
-        live.frame = game.frame;
+        const bool texelsDue = live.upload == ~0ull || ((game.frame + texture_keys::stableId(list, key)) & 7u) == 0u;
+        live.upload = game.upload;
         ++m_liveStats.checked;
         const auto at = [&](uint32_t offset, uint32_t bytes) -> const uint8_t *
         {
@@ -296,6 +296,7 @@ namespace sc3
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_live.clear();
+        m_changed.clear();
     }
 
     TextureKeys::LiveStats TextureKeys::takeLiveStats()
@@ -307,7 +308,7 @@ namespace sc3
     }
 
     TexturePtr TextureKeys::texture(const Entry &entry, uint64_t tex0, uint32_t width, uint32_t height,
-                                                            const GameData *game)
+                                                            const GameData *game, bool fallback)
     {
         const List &list = *entry.list;
         if (!list.records)
@@ -316,7 +317,13 @@ namespace sc3
         for (auto it = first; it != last; ++it)
         {
             const Key &key = list.keys[it->second];
-            if (key.firstEntry < entry.index || key.texels >= list.records->size())
+            constexpr uint32_t inferred = 1u << 31;
+            if (key.tex0 != (tex0 & texture_keys::kTex0Key) || key.width != width || key.height != height ||
+                bool(key.firstEntry & inferred) != fallback || (key.firstEntry & ~inferred) < entry.index ||
+                key.texels >= list.records->size())
+                continue;
+            if (fallback && key.paletteEntries && (key.palette >= list.records->size() ||
+                (*list.records)[key.palette].texels.size() < size_t{key.paletteEntries} * 4))
                 continue;
             std::lock_guard<std::mutex> lock(m_mutex);
             return game ? live(list, key, *game) : decoded(list, key);

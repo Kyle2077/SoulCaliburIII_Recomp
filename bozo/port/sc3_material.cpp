@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <map>
 #include <utility>
 
@@ -185,7 +186,7 @@ namespace sc3::draw
 
         using TexturePtr = std::shared_ptr<const bozo::render::Texture>;
 
-        // A window smaller than the image is an image of its own, kept for the program's life: only then does the GPU's wrap do
+        // A window smaller than the image is an image of its own: only then does the GPU's wrap do
         // what the GS's addressing does.
         TexturePtr windowImage(const TexturePtr &image, const Window &u, const Window &v, uint64_t clamp)
         {
@@ -204,10 +205,14 @@ namespace sc3::draw
             out->key = (image->key * 0x9E3779B97F4A7C15ull) ^ clamp;
             out->asset = image->asset;
             texture_dump::write(*out);
-            // Past 4096 (a recoloured texture's windows: a new one at each colour), those nothing holds any more dropped.
-            if (windows.size() >= 4096u)
-                for (auto w = windows.begin(); w != windows.end();)
-                    w = w->second.use_count() == 1 ? windows.erase(w) : std::next(w);
+            // Drop one cache reference per insertion. In-flight draws keep their own.
+            static std::deque<std::pair<uint64_t, uint64_t>> order;
+            if (order.size() == 4096u)
+            {
+                windows.erase(order.front());
+                order.pop_front();
+            }
+            order.push_back(key);
             windows.emplace(key, out);
             return out;
         }
