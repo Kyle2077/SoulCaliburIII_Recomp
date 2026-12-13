@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Fixed
+- Moving quickly through the stage select left the stage's ambient sound at the wrong level in the fight and until
+  the game was restarted: far too loud on the USA disc, all but silent on the European one. Each preview's fade-in
+  started over from the level the previous one had reached, so the level grew or shrank with every move.
+
 ## [0.4.1] - 2026-12-10
 
 ### Fixed
