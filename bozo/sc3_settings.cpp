@@ -51,6 +51,8 @@ namespace sc3::settings
         constexpr const char *kWide2d = "SC3_WIDE_2D";
         constexpr const char *kInterface = "SC3_INTERFACE";
         constexpr const char *kTtfFonts = "SC3_TTF_FONTS";
+        // The Modern fonts are Latin ones, read from the Latin font pages' cells: never with the Korean disc.
+        constexpr bool kLatinDisc = std::string_view(region::kBootElf) != "SCKA_200.59";
         constexpr const char *kWideZoom = "SC3_WIDE_ZOOM";
         constexpr const char *kWideStart = "SC3_WIDE_START";
         constexpr const char *kModernStart = "SC3_MODERN_START";
@@ -281,13 +283,14 @@ namespace sc3::settings
                     g_saved.modernUi = mode == 1;
                     saved();
                 }
-                ImGui::BeginDisabled(!modern);
+                ImGui::BeginDisabled(!modern || !kLatinDisc);
                 option("Modern fonts (alpha)", kTtfFonts, &sc3::fonts::on, &sc3::fonts::setOn, &Saved::ttfFonts,
-                       "With the Modern interface: on the mode menu and its books, the menus' letters written with EB Garamond "
-                       "SemiBold and the help's (the help band, the descriptions) with BIZ UDPMincho Regular; on the title screen "
-                       "and in fights (names, PAUSE, the pause menu), EB Garamond SemiBold; a fight's timer and the big titles, "
-                       "Della Respira (applies at once). Off: the game's letters. An alpha, still being tested: please do not "
-                       "report its bugs yet.");
+                       kLatinDisc ? "With the Modern interface: on the mode menu and its books, the menus' letters written with EB "
+                                    "Garamond SemiBold and the help's (the help band, the descriptions) with BIZ UDPMincho Regular; "
+                                    "on the title screen and in fights (names, PAUSE, the pause menu), EB Garamond SemiBold; a "
+                                    "fight's timer and the big titles, Della Respira (applies at once). Off: the game's letters. An "
+                                    "alpha, still being tested: please do not report its bugs yet."
+                                  : "Latin fonts: not with the Korean disc.");
                 ImGui::EndDisabled();
             }
             ui::heading("Sound");
@@ -374,7 +377,9 @@ namespace sc3::settings
             twoD::setWide2d(g_saved.wide2d ? 1.0f : 0.0f);
         if (!environment(kInterface))
             twoD::setModernUi(g_saved.modernUi);
-        if (!environment(kTtfFonts))
+        if (!kLatinDisc)
+            sc3::fonts::setOn(false);
+        else if (!environment(kTtfFonts))
             sc3::fonts::setOn(g_saved.ttfFonts);
         if (!environment(kWideZoom))
             twoD::setWideZoomOn(g_saved.wideZoom);
