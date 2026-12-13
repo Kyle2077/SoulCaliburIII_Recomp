@@ -46,7 +46,7 @@ namespace sc3::textures
         bool g_requestPending = false;
         std::map<uint32_t, Read> g_reads;
         std::vector<Group> g_building;
-        uint64_t g_frames = 0;
+        uint64_t g_frames = 0, g_upload = 0;
         uint64_t g_calls = 0, g_packed = 0, g_inModels = 0;
         std::map<uint32_t, uint64_t> g_unknownCalls;
 
@@ -74,7 +74,6 @@ namespace sc3::textures
                 game->leaf = address - static_cast<uint32_t>(olk - leaf);
                 game->lo = lo;
                 game->hi = hi;
-                game->frame = g_frames;
             }
             if (entry)
                 ++g_inModels;
@@ -100,7 +99,6 @@ namespace sc3::textures
                 game->leaf = address - static_cast<uint32_t>(olk - leaf);
                 game->lo = read->first;
                 game->hi = read->second.end;
-                game->frame = g_frames;
                 for (auto before = read; before != g_reads.begin();)
                 {
                     const auto prev = std::prev(before);
@@ -148,6 +146,8 @@ namespace sc3::textures
             group.target = target;
             group.vifList = ot::selectedVif(g_rdram);
             group.entry = entryAt(target, &group.game);
+            group.game.upload = ++g_upload;
+            group.game.frame = g_frames;
             g_building.push_back(group);
             ++g_calls;
             if (group.entry)
@@ -226,19 +226,23 @@ namespace sc3::textures
     TexturePtr atHook(uint64_t tex0, uint32_t width, uint32_t height, uint32_t part)
     {
         const uint32_t list = g_rdram ? ot::selectedVif(g_rdram) : 0u;
-        for (const bool ownOnly : {true, false})
+        // Try every explicit key before considering one inferred from another model.
+        for (const bool fallback : {false, true})
         {
-            if (ownOnly && part == 0u)
-                continue;
-            for (const bool sameList : {true, false})
-                for (size_t g = g_building.size(); g-- > 0;)
-                {
-                    Group &group = g_building[g];
-                    if (!group.entry || (ownOnly && (part < group.game.lo || part >= group.game.hi)) || (sameList && group.vifList != list))
-                        continue;
-                    if (TexturePtr texture = g_pack.texture(*group.entry, tex0, width, height, &group.game))
-                        return texture;
-                }
+            for (const bool ownOnly : {true, false})
+            {
+                if (ownOnly && part == 0u)
+                    continue;
+                for (const bool sameList : {true, false})
+                    for (size_t g = g_building.size(); g-- > 0;)
+                    {
+                        Group &group = g_building[g];
+                        if (!group.entry || (ownOnly && (part < group.game.lo || part >= group.game.hi)) || (sameList && group.vifList != list))
+                            continue;
+                        if (TexturePtr texture = g_pack.texture(*group.entry, tex0, width, height, &group.game, fallback))
+                            return texture;
+                    }
+            }
         }
         return nullptr;
     }
