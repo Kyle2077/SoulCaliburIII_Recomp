@@ -14,11 +14,14 @@
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace sc3::settings
 {
     namespace
     {
+        namespace ui = bozo::app::ui;
+
         struct Saved
         {
             bool deflicker = true;
@@ -176,104 +179,104 @@ namespace sc3::settings
             g_status = save() ? "saved to " + path : "could not write " + path;
         }
 
-        void launchValue(const char *variable)
+        std::string atLaunch(std::string text, const char *variable, const char *value)
         {
-            if (const char *value = environment(variable))
-            {
-                ImGui::SameLine();
-                ImGui::TextDisabled("(%s=%s at launch)", variable, value);
-            }
+            if (value)
+                text += std::string(" (") + variable + "=" + value + " at launch)";
+            return text;
         }
 
-        void help(const char *text)
-        {
-            ImGui::PushTextWrapPos(0.0f);
-            ImGui::TextDisabled("%s", text);
-            ImGui::PopTextWrapPos();
-        }
+        std::string atLaunch(std::string text, const char *variable) { return atLaunch(std::move(text), variable, environment(variable)); }
 
         void option(const char *label, const char *variable, bool (*get)(), void (*set)(bool), bool Saved::*field, const char *text)
         {
             bool on = get();
-            if (ImGui::Checkbox(label, &on))
+            if (ui::toggleRow(label, atLaunch(text, variable).c_str(), &on))
             {
                 set(on);
                 g_saved.*field = on;
                 saved();
             }
-            launchValue(variable);
-            help(text);
         }
 
         void draw()
         {
-            ImGui::SeparatorText("Picture");
+            ui::heading("Picture");
             option("Anti-flicker filter", kNoDeflicker, &options::deflicker, &options::setDeflicker, &Saved::deflicker,
                    "The PS2's blur of each line over three, made for a TV (applies at once). Off: a sharper picture.");
             option("Mip levels", kMipmaps, &options::mipmaps, &options::setMipmaps, &Saved::mipmaps,
                    "Stage textures sampled with the game's own smaller copies in the distance (applies at once). Off: level 0 only.");
-            ImGui::SeparatorText("16:9");
+            ui::heading("16:9");
             option("Start in 16:9", kWideStart, &options::wideStart, &options::setWideStart, &Saved::wideStart,
                    "The game's 16:9 setting from boot until a save is loaded, a save's own setting winning (applies at the next "
                    "boot). Off: the game starts in 4:3, as on a 4:3 console.");
             {
                 bool on = twoD::wide2d() > 0.0f;
-                if (ImGui::Checkbox("2D at its own proportions", &on))
+                if (ui::toggleRow("2D at its own proportions",
+                                  atLaunch("With the game's 16:9 setting, the menus, the HUD and the buttons drawn at their own shape "
+                                           "instead of stretched (applies at once).",
+                                           kWide2d)
+                                      .c_str(),
+                                  &on))
                 {
                     twoD::setWide2d(on ? 1.0f : 0.0f);
                     g_saved.wide2d = on;
                     saved();
                 }
-                launchValue(kWide2d);
-                help("With the game's 16:9 setting, the menus, the HUD and the buttons drawn at their own shape instead of stretched "
-                     "(applies at once).");
                 bool zoom = twoD::wideZoom() > 1.0f;
-                if (ImGui::Checkbox("Fight zoom", &zoom))
+                if (ui::toggleRow("Fight zoom",
+                                  atLaunch("With the game's 16:9 setting, the fights' 3D zoomed in a little (1.1), the fighters brought "
+                                           "back towards the sides (applies at once).",
+                                           kWideZoom)
+                                      .c_str(),
+                                  &zoom))
                 {
                     twoD::setWideZoomOn(zoom);
                     g_saved.wideZoom = zoom;
                     saved();
                 }
-                launchValue(kWideZoom);
-                help("With the game's 16:9 setting, the fights' 3D zoomed in a little (1.1), the fighters brought back towards "
-                     "the sides (applies at once).");
             }
-            ImGui::SeparatorText("Sound");
+            ui::heading("Sound");
             {
                 int volume = options::movieVolume();
-                if (ImGui::SliderInt("Movie volume", &volume, 0, 100, "%d %%"))
+                ui::beginRow("Movie volume",
+                             atLaunch("The movies' sound (the intro, the endings, the Chronicles'), against the rest of the game's "
+                                      "(applies at once). 100: as the game has it.",
+                                      kMovieVolume, volumeAtLaunch())
+                                 .c_str());
+                ImGui::SetNextItemWidth(ui::rowWidth());
+                if (ImGui::SliderInt("##slider", &volume, 0, 100, "%d %%", ImGuiSliderFlags_AlwaysClamp))
                 {
                     options::setMovieVolume(volume);
                     g_saved.movieVolume = options::movieVolume();
                 }
                 if (ImGui::IsItemDeactivatedAfterEdit())
                     saved();
-                if (volumeAtLaunch())
-                    launchValue(kMovieVolume);
-                help("The movies' sound (the intro, the endings, the Chronicles'), against the rest of the game's (applies at "
-                     "once). 100: as the game has it.");
+                ui::endRow(ImGui::IsItemFocused());
             }
-            ImGui::SeparatorText("Boot");
+            ui::heading("Boot");
             if (kEuropeanDisc)
             {
                 const std::string chosen = options::language();
-                const bool atLaunch = environment(kLanguage) != nullptr;
+                const char *launch = environment(kLanguage);
                 int current = 0;
                 for (int i = 0; i < 5; ++i)
                     if (chosen == options::kLanguageCodes[i])
                         current = i;
-                ImGui::BeginDisabled(atLaunch);
-                if (ImGui::Combo("Language", &current, kLanguageNames, 5))
+                ImGui::BeginDisabled(launch != nullptr);
+                if (ui::choiceRow("Language",
+                                  atLaunch(launch ? "The game's language, set for this launch by SC3 Launcher's settings (Game language) "
+                                                    "or the SC3_LANGUAGE variable."
+                                                  : "The game's language, the disc's own (applies at the next launch).",
+                                           kLanguage, launch)
+                                      .c_str(),
+                                  &current, kLanguageNames, 5))
                 {
                     g_saved.language = options::kLanguageCodes[current];
                     options::setSavedLanguage(g_saved.language);
                     saved();
                 }
                 ImGui::EndDisabled();
-                launchValue(kLanguage);
-                help(atLaunch ? "The game's language, set for this launch by SC3 Launcher's settings (Game language) or the "
-                                "SC3_LANGUAGE variable."
-                              : "The game's language, the disc's own (applies at the next launch).");
             }
             if (kEuropeanDisc)
                 option("PAL50 / PAL60 question", kPalDialog, &options::palDialog, &options::setPalDialog, &Saved::palDialog,
@@ -287,13 +290,13 @@ namespace sc3::settings
                    "the next launch). Off: the game's own start-up.");
             if (kRae)
             {
-                ImGui::SeparatorText("Memory card");
+                ui::heading("Memory card");
                 option("Quick saves", kQuickSaves, &options::quickSaves, &options::setQuickSaves, &Saved::quickSaves,
                        "The memory card's messages that only tell (checking, loading, saving) not shown, their waits and sounds "
                        "left out, a \"Please wait\" box instead (applies at once). Its questions and errors as the game has them. "
                        "Off: the game's own.");
             }
-            ImGui::SeparatorText("Movies");
+            ui::heading("Movies");
             option("HD movies", kMoviePack, &options::moviePack, &options::setMoviePack, &Saved::moviePack,
                    "The upscaled movies of the movie_pack folder (next to the game or in the user folder), in place of the "
                    "disc's (from the next movie). Off: the disc's.");
