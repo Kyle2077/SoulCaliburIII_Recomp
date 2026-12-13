@@ -31,6 +31,18 @@ namespace sc3::draw
     bool secondDepthOf(const GsMaterial &gs);
     void setExactEdges(bool exact);
 
+    // The Standard interface's 16:9 rules (sc3_standard.cpp): each frame's start, SC3_2D_DUMP's line for a draw, a draw's
+    // place by the rules (true: drawn after the frame), and what the frame and the meshes ask.
+    namespace standard
+    {
+        void wideFrame();
+        void dumpDraw(const GsMaterial &material, const GsVertex *vertices, uint32_t count);
+        bool wideDraw(const GsMaterial &material, GsMaterial &gs, const GsVertex *&vertices, uint32_t count);
+        float cameraZoom();
+        bool versusScreen();
+        bool dumping2d();
+    }
+
     namespace wide
     {
         // The draw's batches under its key, the interface's rules and looks applied (drawKeyed).
