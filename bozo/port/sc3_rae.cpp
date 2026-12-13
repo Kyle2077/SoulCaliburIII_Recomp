@@ -102,19 +102,20 @@ namespace sc3::rae
 
         // Quick saves (options::quickSaves), at the PAL code's addresses R-AE runs.
         // A memory card message that only tells (the texts' block 0) held as briefly as the game allows. Its state machine
-        // (0x209C20, its object in s1) sets the object's timer (+0x64) as it puts a message up: 60 frames for checking,
+        // (kCardStates, its object in s1) sets the object's timer (+0x64) as it puts a message up: 60 frames for checking,
         // loading, saving, formatting (the table at 0x50AF08), 120 for their ends (0x20A89C, 0x20AB24); the card itself
-        // answers at once. The timer cut to a frame when the message's text is asked for from there (the text wrapper
-        // 0x204B68 called from inside the state machine: its return address on the stack).
+        // answers at once. The timer cut to a frame when the message's text is asked for from there: through the text
+        // wrapper 0x204B68, which keeps its own return address at [sp] and calls the texts from 0x204B80.
+        constexpr uint32_t kCardStates = 0x00209C20u, kCardStatesEnd = 0x0020ACC8u, kTextWrapperReturn = 0x00204B88u;
         void cardWait(uint8_t *rdram, R5900Context *ctx, uint32_t id)
         {
-            if (!options::quickSaves() || !draw::cardTells(id))
+            if (!options::quickSaves() || !draw::cardTells(id) || getRegU32(ctx, 31) != kTextWrapperReturn)
                 return;
             const uint32_t sp = getRegU32(ctx, 29) & kRamMask;
             if (sp + 4u > 0x02000000u)
                 return;
             const uint32_t caller = load32(rdram, sp);
-            if (caller < 0x00209C20u || caller >= 0x0020AD00u)
+            if (caller < kCardStates || caller >= kCardStatesEnd)
                 return;
             const uint32_t object = getRegU32(ctx, 17);
             if (object < 0x00100000u || object + 0x68u > 0x02000000u)
@@ -139,17 +140,16 @@ namespace sc3::rae
             original(rdram, ctx, runtime);
         }
 
-        // The menus' sounds (0x2AF128, its id in a0): the memory card's access sound (0xE, from its state machine, 0x209C20
-        // to 0x20AD00) and its closing click as a telling message ends (0xF, asked from these, after the card's 0x275800;
-        // not the 0xF a question's answer plays, from 0x207EF0 and the like) not played: the message hidden, a click over
-        // nothing.
+        // The menus' sounds (0x2AF128, its id in a0): the memory card's access sound (0xE, from its state machine) and its
+        // closing click as a telling message ends (0xF, asked from these, after the card's 0x275800; not the 0xF a
+        // question's answer plays, from 0x207EF0 and the like) not played: the message hidden, a click over nothing.
         constexpr uint32_t kMenuSound = 0x002AF128u;
         void menuSound(uint8_t *rdram, R5900Context *ctx, Runtime *runtime)
         {
             const uint32_t returnTo = getRegU32(ctx, 31);
-            constexpr uint32_t kCardClose[] = {0x00208190u, 0x00208650u, 0x002087E4u, 0x00208C90u, 0x002094B8u, 0x00209678u, 0x0020983Cu};
+            constexpr uint32_t kCardClose[] = {0x0020818Cu, 0x00208650u, 0x002087E4u, 0x00208C90u, 0x002094B8u, 0x00209678u, 0x0020983Cu};
             const uint32_t sound = getRegU32(ctx, 4);
-            const bool access = sound == 0xEu && returnTo >= 0x00209C20u && returnTo < 0x0020AD00u;
+            const bool access = sound == 0xEu && returnTo >= kCardStates && returnTo < kCardStatesEnd;
             const bool close = sound == 0xFu && std::find(std::begin(kCardClose), std::end(kCardClose), returnTo) != std::end(kCardClose);
             if (options::quickSaves() && (access || close))
             {
