@@ -105,6 +105,21 @@ namespace sc3::loading
             }
         }
 
+        void spokes(std::vector<bozo::render::Vertex> &v, float cx, float cy, float xPixel, float scale)
+        {
+            const float radius = (20.0f * 0.5f - 2.0f) * scale;
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - g_start).count();
+            const float angle = 0.35f * static_cast<float>(std::floor(ms / 60.0));
+            constexpr int kSpokes = 8;
+            for (int i = 0; i < kSpokes; ++i)
+            {
+                const float a = angle + static_cast<float>(i) * (2.0f * kPi / kSpokes);
+                const uint32_t alpha = static_cast<uint32_t>(std::lround(128.0f * static_cast<float>(i + 1) / kSpokes));
+                spoke(v, cx, cy, xPixel, (radius - 3.0f * scale) * std::cos(a), (radius - 3.0f * scale) * std::sin(a), radius * std::cos(a),
+                      radius * std::sin(a), 2.4f * scale, (alpha << 24) | 0x00808080u);
+            }
+        }
+
         void drawSpinner(bozo::render::Renderer &renderer)
         {
             const bool wide = g_wide;
@@ -114,18 +129,8 @@ namespace sc3::loading
             constexpr float kSize = 20.0f, kMarginRight = 28.0f, kMarginBottom = 24.0f, kGap = 10.0f, kFont = 16.0f;
             const float cx = kLeft + kWidth - (kMarginRight + kSize * 0.5f) * kPixel * xPixel;
             const float cy = kTop + kHeight - (kMarginBottom + kSize * 0.5f) * kPixel;
-            const float radius = kSize * 0.5f - 2.0f;
-            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - g_start).count();
-            const float angle = 0.35f * static_cast<float>(std::floor(ms / 60.0));
             std::vector<bozo::render::Vertex> v;
-            constexpr int kSpokes = 8;
-            for (int i = 0; i < kSpokes; ++i)
-            {
-                const float a = angle + static_cast<float>(i) * (2.0f * kPi / kSpokes);
-                const uint32_t alpha = static_cast<uint32_t>(std::lround(128.0f * static_cast<float>(i + 1) / kSpokes));
-                spoke(v, cx, cy, xPixel, (radius - 3.0f) * std::cos(a), (radius - 3.0f) * std::sin(a), radius * std::cos(a),
-                      radius * std::sin(a), 2.4f, (alpha << 24) | 0x00808080u);
-            }
+            spokes(v, cx, cy, xPixel, 1.0f);
             renderer.draw(flat(), draw::kIdentity, v.data(), static_cast<uint32_t>(v.size()));
             if (!g_text)
                 return;
@@ -173,20 +178,8 @@ namespace sc3::loading
                 renderer.draw(m, draw::kIdentity, v.data(), static_cast<uint32_t>(v.size()), g_waitText);
                 top += h + kGap * kPixel;
             }
-            // The spinner's spokes, as drawSpinner's, 1.5 times larger.
-            const float sx = cx, sy = top + kSpinner * 0.5f * kPixel;
-            const float radius = (20.0f * 0.5f - 2.0f) * kScale;
-            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - g_start).count();
-            const float angle = 0.35f * static_cast<float>(std::floor(ms / 60.0));
             v.clear();
-            constexpr int kSpokes = 8;
-            for (int i = 0; i < kSpokes; ++i)
-            {
-                const float a = angle + static_cast<float>(i) * (2.0f * kPi / kSpokes);
-                const uint32_t alpha = static_cast<uint32_t>(std::lround(128.0f * static_cast<float>(i + 1) / kSpokes));
-                spoke(v, sx, sy, xPixel, (radius - 3.0f * kScale) * std::cos(a), (radius - 3.0f * kScale) * std::sin(a), radius * std::cos(a),
-                      radius * std::sin(a), 2.4f * kScale, (alpha << 24) | 0x00808080u);
-            }
+            spokes(v, cx, top + kSpinner * 0.5f * kPixel, xPixel, kScale);
             renderer.draw(flat(), draw::kIdentity, v.data(), static_cast<uint32_t>(v.size()));
         }
     }
@@ -297,7 +290,6 @@ namespace sc3::loading
         }
         else if (g_spinner)
             drawSpinner(renderer);
-        // Quick saves: the memory card busy, its message hidden: our box with "Please wait" and the spinner.
         else if (draw::cardHiding())
             drawCardWait(renderer);
     }
