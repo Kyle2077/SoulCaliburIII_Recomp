@@ -94,6 +94,12 @@ namespace sc3
         // side of the screen held against it (the pillars); full-width pictures (backgrounds, fades) stay stretched.
         float wideZoom();
         float wide2d();
+        // The Game tab's Interface (sc3.ini's interface, SC3_INTERFACE=modern): the Modern interface, an alpha, its own
+        // 16:9 2D and retouches (sc3_wide.cpp) and the 2D at its own proportions whatever SC3_WIDE_2D says (wide2d() is
+        // then 1). Off: Standard, 0.4.2's rules (sc3_standard.cpp). From the settings window: applied from the next
+        // frame, any thread.
+        bool modernUi();
+        void setModernUi(bool on);
         // From the settings window (Game tab, sc3.ini): applied from the next frame. Any thread. The fight zoom on (1.1) or off.
         void setWide2d(float amount);
         constexpr float kWideZoomOn = 1.1f;

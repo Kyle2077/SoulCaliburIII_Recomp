@@ -389,7 +389,7 @@ namespace sc3::ot
         draw::setFilm(film != nullptr);
         // The Modern interface's title band follows the screen's fade: the display's fade to black, and how much of the
         // picture shows (its brightness, the scene's own fade).
-        if (const uint32_t display = word(rdram, addr::Display); display != 0u && display < 0x2000000u)
+        if (const uint32_t display = word(rdram, addr::Display); twoD::modernUi() && display != 0u && display < 0x2000000u - 0xE4u)
         {
             float fade = 0.0f, bright = 0.0f, sceneFade = 0.0f;
             const uint32_t bits = word(rdram, display + 0xE0u), brightBits = word(rdram, display + 0x54u),

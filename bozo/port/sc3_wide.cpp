@@ -47,7 +47,7 @@ namespace sc3::draw::wide
     // The interface's two modes (F2, Game tab: Interface): Modern, the port's retouches (the 2D at its own proportions and
     // every placement, size and look the port changes); Standard, the game as it draws itself. A retouch belongs to one
     // mode only: the Modern ones all ask modernUi().
-    inline bool modernUi() { return twoD::wide2d() > 0.0f; }
+    inline bool modernUi() { return twoD::modernUi(); }
 
     namespace
     {
@@ -4523,12 +4523,4 @@ namespace sc3::draw::wide
             latePush(band);
         }
     }
-}
-
-namespace sc3::draw
-{
-    float cameraZoom() { return wide::cameraZoom(); }
-    void wide2d(GsVertex *vertices, size_t count, bool textured, uint64_t texture) { wide::wide2d(vertices, count, textured, texture); }
-    bool dumping2d() { return wide::dumping2d(); }
-    bool versusScreen() { return wide::versusScreen(); }
 }

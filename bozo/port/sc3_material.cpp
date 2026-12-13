@@ -452,6 +452,7 @@ namespace sc3::draw
     void frameStart()
     {
         g_secondDepthMasked = false;
+        standard::wideFrame();
         wide::wideFrame();
         // Quick saves: the message's box seen in the last frames, else the message is over.
         ++g_cardFrames;
@@ -460,7 +461,10 @@ namespace sc3::draw
             g_cardTelling = false;
     }
 
-    // The draw's batches: the 16:9 2D's rules and looks applied (sc3_wide.cpp).
+    float cameraZoom() { return twoD::modernUi() ? wide::cameraZoom() : standard::cameraZoom(); }
+    bool dumping2d() { return twoD::modernUi() ? wide::dumping2d() : standard::dumping2d(); }
+    bool versusScreen() { return twoD::modernUi() ? wide::versusScreen() : standard::versusScreen(); }
+
     void drawKeyed(uint64_t key, const GsMaterial &material, const GsVertex *vertices, uint32_t count)
     {
         if (material.dropped || cardHidden(material, vertices, count))
@@ -468,7 +472,62 @@ namespace sc3::draw
             g_keyed[key];
             return;
         }
-        wide::keyed(key, material, vertices, count);
+        // The Modern interface (an alpha): its own rules and looks (sc3_wide.cpp). Standard: 0.4.2's (sc3_standard.cpp).
+        if (twoD::modernUi())
+        {
+            wide::keyed(key, material, vertices, count);
+            return;
+        }
+        KeyedBatch batch;
+        GsMaterial gs = material;
+        // A context 2 draw where the game moved context 2's XYOFFSET (the weapon effects' panel at the character select,
+        // laid out about its own origin): moved as the GS would, its coordinates minus that offset against the frame's
+        // origin (the renderer draws all in context 1's frame: the panel came out 160 pixels right and 94 down, centred on
+        // the screen, and the effect icons under the weapon's name sank behind the wall). The context is the game's: the 2D
+        // builders' GIF tags set PRIM's CTXT (0x256 the labels and icons, 0x246 the quads, 0x24C the triangles, the strips'
+        // and objects' their own), and the GS moves such a draw whatever its Q.
+        static std::vector<GsVertex> moved;
+        if (material.prim.ctxt && material.frameSource < 0)
+        {
+            float dx = 0.0f, dy = 0.0f;
+            twoD::contextOffset(dx, dy);
+            if (dx != 0.0f || dy != 0.0f)
+            {
+                moved.assign(vertices, vertices + count);
+                for (GsVertex &v : moved)
+                    v.x -= dx, v.y -= dy;
+                vertices = moved.data();
+            }
+        }
+        // 16:9, the character select's 2D in context 1 where the game moved the origin (ScreenOffset with 0x4000: the weapon
+        // select, its weapon moved left): moved with it, as the GS would (a weapon's effects, its feathers, sparks and
+        // trails, stayed in the middle, away from their weapon).
+        if (!material.prim.ctxt && !material.sceneSpace && material.frameSource < 0 && twoD::scene() == 0xBu && twoD::screenWide())
+        {
+            float ox = 0.0f, oy = 0.0f;
+            meshes::gifOffset(ox, oy);
+            if (ox != 0.0f || oy != 0.0f)
+            {
+                moved.assign(vertices, vertices + count);
+                for (GsVertex &v : moved)
+                    v.x += ox, v.y += oy;
+                vertices = moved.data();
+            }
+        }
+        standard::dumpDraw(material, vertices, count);
+        // 16:9 (sc3_standard.cpp): the 2D's rules, and whether it is drawn after the frame (drawLate).
+        bool late = standard::wideDraw(material, gs, vertices, count);
+        // While a film plays, the words (its subtitles): drawn after the film's picture (drawLate), which the window puts
+        // over the frame (the film shook otherwise): they were under it, unseen.
+        if (g_film && material.texture && material.frameSource < 0 &&
+            ((material.texture->key >> 32) == 0x001340efull || (material.texture->key >> 32) == 0x000020dfull))
+            late = true;
+        toRenderer(gs, vertices, count, batch.material, batch.vertices);
+        batch.texture = gs.texture;
+        batch.secondDepth = gs.prim.ctxt && writesDepth(gs.testFromTarget ? kTest2 : gs.test);
+        if (late)
+            batch.secondDepth = false, batch.late = true;
+        g_keyed[key].push_back(std::move(batch));
     }
 
     void setFilm(bool playing)
@@ -497,7 +556,8 @@ namespace sc3::draw
 
     void drawLate(bozo::render::Renderer &renderer)
     {
-        wide::lateStart();
+        if (twoD::modernUi())
+            wide::lateStart();
         // The band first, then its words and buttons over it; with no depth test (a film's picture under them left a
         // depth some of a subtitle's letters failed against: they flickered).
         for (const bool textured : {false, true})

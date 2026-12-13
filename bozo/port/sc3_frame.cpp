@@ -325,7 +325,8 @@ namespace sc3::frame
         void endOfFrame(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             screenPosition(rdram);
-            startPresses(runtime);
+            if (twoD::modernUi())
+                startPresses(runtime);
             if (g_frameSound != nullptr)
                 g_frameSound(rdram, get<uint32_t>(rdram, addr::Scene));
             traceScene(rdram);
