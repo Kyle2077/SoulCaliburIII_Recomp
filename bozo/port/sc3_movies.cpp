@@ -6,6 +6,7 @@
 // scripts/sc3_movies_extract.py) shows that file's pictures instead, one for each of the disc's, its sound the disc's: a
 // full-screen one any size, a texture one (the menus' previews, a mask movie's alpha in its bottom half) a whole number of
 // times the disc's size each way, the 2D drawing it where the game's texture is (twoD's scale).
+#include "sc3_crc32.h"
 #include "sc3_draw.h"
 #include "sc3_film.h"
 
@@ -107,18 +108,6 @@ namespace sc3::movies
 
         // A movie's key in the movie pack: CRC-32 (zlib's) of its first 64 KB and its size (4 bytes, little-endian), as
         // scripts/sc3_movies_extract.py names it: the same movie on another release finds the same file.
-        uint32_t crc32(uint32_t crc, const uint8_t *data, size_t size)
-        {
-            crc = ~crc;
-            for (size_t i = 0; i < size; ++i)
-            {
-                crc ^= data[i];
-                for (int k = 0; k < 8; ++k)
-                    crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
-            }
-            return ~crc;
-        }
-
         std::filesystem::path moviePackFile(uint32_t file, uint32_t key)
         {
             if (!options::moviePack())
@@ -305,7 +294,7 @@ namespace sc3::movies
                         const uint32_t size = static_cast<uint32_t>(m_size);
                         const uint8_t sizeBytes[4] = {static_cast<uint8_t>(size), static_cast<uint8_t>(size >> 8), static_cast<uint8_t>(size >> 16),
                                                       static_cast<uint8_t>(size >> 24)};
-                        const uint32_t key = crc32(crc32(0u, start.data() + skip, static_cast<size_t>(first)), sizeBytes, 4u);
+                        const uint32_t key = kCrc32(kCrc32(0u, start.data() + skip, static_cast<size_t>(first)), sizeBytes, 4u);
                         m_pack = moviePackFile(file, key);
                         std::fprintf(stderr, "[sc3:movies] file %u key %08x%s%s\n", file, key, m_pack.empty() ? "" : ": ",
                                      m_pack.empty() ? "" : m_pack.string().c_str());
