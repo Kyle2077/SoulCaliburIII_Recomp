@@ -9,7 +9,7 @@ namespace sc3::audio
     namespace
     {
         constexpr uint32_t kGroups = 0x20u;
-        // In the fade's task: the USA release's has no level of its own, the later ones keep one ahead of the target.
+        // In the fade's task: the USA release's starts with it, the later ones keep the fade's start ahead of it.
         constexpr uint32_t kFadeTarget = std::string_view(region::kBootElf) == "SLUS_212.16" ? 0x50u : 0x54u;
 
         template <typename T>
