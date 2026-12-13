@@ -675,6 +675,10 @@ namespace sc3::movies
                         const AVFrame *shown = pack ? packFrame : frame;
                         scaler = sws_getCachedContext(scaler, shown->width, shown->height, static_cast<AVPixelFormat>(shown->format), shown->width,
                                                       shown->height, AV_PIX_FMT_RGBA, SWS_BILINEAR, nullptr, nullptr, nullptr);
+                        // The disc's pictures stay BT.601, TV range; the pack's follow the file's tags (601 when it has none).
+                        const int colours = pack && shown->colorspace != AVCOL_SPC_UNSPECIFIED ? shown->colorspace : SWS_CS_DEFAULT;
+                        sws_setColorspaceDetails(scaler, sws_getCoefficients(colours), pack && shown->color_range == AVCOL_RANGE_JPEG,
+                                                 sws_getCoefficients(SWS_CS_DEFAULT), 1, 0, 1 << 16, 1 << 16);
                         out.width = static_cast<uint32_t>(shown->width);
                         out.height = static_cast<uint32_t>(shown->height);
                         out.rgba.resize(static_cast<size_t>(out.width) * out.height * 4u);
