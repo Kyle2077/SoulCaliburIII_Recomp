@@ -88,8 +88,6 @@ namespace
 
 namespace
 {
-    std::string wordsLanguage() { return sc3::kEuropeanDisc ? sc3::options::language() : std::string(); }
-
     // The port's own words (the loading screen's, the quick saves' box's) drawn with the system's sans-serif font, as
     // Ludis's loading screen has them (sans-serif, regular, 16 pixels: here at 4 times that, 64), cut to their ink:
     // white, alpha 255 opaque. Nothing when no font is found (the spinner alone).
@@ -297,7 +295,7 @@ int main(int argc, char **argv)
     sc3::loading::setCard(opt.cardDir);
     {
         uint32_t width = 0, height = 0;
-        const std::string code = wordsLanguage();
+        const std::string code = sc3::kEuropeanDisc ? sc3::options::language() : std::string();
         std::vector<uint32_t> words = loadingWords(code == "fr"   ? "Chargement"
                                                    : code == "de" ? "Wird geladen"
                                                    : code == "es" ? "Cargando"
@@ -305,7 +303,6 @@ int main(int argc, char **argv)
                                                                   : "Loading",
                                                    width, height);
         sc3::loading::setText(std::move(words), width, height);
-        // Quick saves' box (sc3_loading.cpp).
         std::vector<uint32_t> wait = loadingWords(code == "fr"   ? "Veuillez patienter"
                                                   : code == "de" ? "Bitte warten"
                                                   : code == "es" ? "Espere, por favor"

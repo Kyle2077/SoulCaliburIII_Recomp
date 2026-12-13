@@ -52,7 +52,6 @@ namespace sc3::options
             parseVolume(std::getenv("SC3_MOVIE_VOLUME"), percent);
             return percent;
         }();
-        // Quick saves (R-AE builds): off by default, the memory card's messages as the game has them.
         std::atomic<bool> g_quickSaves = []
         {
             const char *setting = std::getenv("SC3_QUICK_SAVES");
