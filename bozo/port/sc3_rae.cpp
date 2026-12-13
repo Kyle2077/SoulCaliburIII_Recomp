@@ -9,8 +9,12 @@
 //
 // And a guard over the PAL code R-AE runs: Astaroth's 8th costume (an R-AE addition) brought the game down at the
 // character select (setMotion below).
+//
+// And the quick saves (options::quickSaves, off by default): the memory card's messages that only tell held a frame,
+// hidden (sc3_material.cpp) under a "Please wait" box (sc3_loading.cpp), their sounds not played.
 #include "sc3_draw.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -36,6 +40,15 @@ namespace sc3::rae
             setRegU32(ctx, 1, 0x51u);
             return number == 0x51u ? 16u : number;
         }
+
+        uint32_t load32(const uint8_t *rdram, uint32_t address)
+        {
+            uint32_t word = 0;
+            std::memcpy(&word, rdram + (address & kRamMask), 4);
+            return word;
+        }
+
+        void store32(uint8_t *rdram, uint32_t address, uint32_t value) { std::memcpy(rdram + (address & kRamMask), &value, 4); }
 
         void store16(uint8_t *rdram, uint32_t address, uint32_t value)
         {
@@ -86,6 +99,67 @@ namespace sc3::rae
             static const RecompiledFunction original = guestFunction(kSetMotion);
             original(rdram, ctx, runtime);
         }
+
+        // Quick saves (options::quickSaves), at the PAL code's addresses R-AE runs.
+        // A memory card message that only tells (the texts' block 0) held as briefly as the game allows. Its state machine
+        // (kCardStates, its object in s1) sets the object's timer (+0x64) as it puts a message up: 60 frames for checking,
+        // loading, saving, formatting (the table at 0x50AF08), 120 for their ends (0x20A89C, 0x20AB24); the card itself
+        // answers at once. The timer cut to a frame when the message's text is asked for from there: through the text
+        // wrapper 0x204B68, which keeps its own return address at [sp] and calls the texts from 0x204B80.
+        constexpr uint32_t kCardStates = 0x00209C20u, kCardStatesEnd = 0x0020ACC8u, kTextWrapperReturn = 0x00204B88u;
+        void cardWait(uint8_t *rdram, R5900Context *ctx, uint32_t id)
+        {
+            if (!options::quickSaves() || !draw::cardTells(id) || getRegU32(ctx, 31) != kTextWrapperReturn)
+                return;
+            const uint32_t sp = getRegU32(ctx, 29) & kRamMask;
+            if (sp + 4u > 0x02000000u)
+                return;
+            const uint32_t caller = load32(rdram, sp);
+            if (caller < kCardStates || caller >= kCardStatesEnd)
+                return;
+            const uint32_t object = getRegU32(ctx, 17);
+            if (object < 0x00100000u || object + 0x68u > 0x02000000u)
+                return;
+            const int32_t timer = static_cast<int32_t>(load32(rdram, object + 0x64u));
+            if (timer > 1 && timer <= 120)
+                store32(rdram, object + 0x64u, 1u);
+        }
+
+        // The texts by id (0x18CD48, an id: the block in its top byte, the line + 1 in its low ones): a memory card message
+        // (block 0) told to the 2D (draw::cardMessage: one that only tells hidden) and held briefly (cardWait).
+        constexpr uint32_t kTextById = 0x0018CD48u;
+        void textById(uint8_t *rdram, R5900Context *ctx, Runtime *runtime)
+        {
+            const uint32_t id = getRegU32(ctx, 4);
+            if ((id >> 16) == 0u)
+            {
+                draw::cardMessage(id, getRegU32(ctx, 31));
+                cardWait(rdram, ctx, id);
+            }
+            static const RecompiledFunction original = guestFunction(kTextById);
+            original(rdram, ctx, runtime);
+        }
+
+        // The menus' sounds (0x2AF128, its id in a0): the memory card's access sound (0xE, from its state machine) and its
+        // closing click as a telling message ends (0xF, asked from these, after the card's 0x275800; not the 0xF a
+        // question's answer plays, from 0x207EF0 and the like) not played: the message hidden, a click over nothing.
+        constexpr uint32_t kMenuSound = 0x002AF128u;
+        void menuSound(uint8_t *rdram, R5900Context *ctx, Runtime *runtime)
+        {
+            const uint32_t returnTo = getRegU32(ctx, 31);
+            constexpr uint32_t kCardClose[] = {0x0020818Cu, 0x00208650u, 0x002087E4u, 0x00208C90u, 0x002094B8u, 0x00209678u, 0x0020983Cu};
+            const uint32_t sound = getRegU32(ctx, 4);
+            const bool access = sound == 0xEu && returnTo >= kCardStates && returnTo < kCardStatesEnd;
+            const bool close = sound == 0xFu && std::find(std::begin(kCardClose), std::end(kCardClose), returnTo) != std::end(kCardClose);
+            if (options::quickSaves() && (access || close))
+            {
+                setReturnS32(ctx, -1);
+                ctx->pc = returnTo;
+                return;
+            }
+            static const RecompiledFunction original = guestFunction(kMenuSound);
+            original(rdram, ctx, runtime);
+        }
     }
 
     void install(Registry &runtime)
@@ -94,6 +168,8 @@ namespace sc3::rae
         runtime.registerFunction(0x5B2000u, &fighterSlotA);
         runtime.registerFunction(0x5B2080u, &fighterSlotB);
         runtime.registerFunction(0x1B4460u, &setMotion);
+        runtime.registerFunction(0x18CD48u, &textById);
+        runtime.registerFunction(0x2AF128u, &menuSound);
 #else
         (void)runtime;
 #endif
