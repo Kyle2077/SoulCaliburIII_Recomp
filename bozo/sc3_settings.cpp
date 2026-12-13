@@ -295,8 +295,8 @@ namespace sc3::settings
             }
             ImGui::SeparatorText("Movies");
             option("HD movies", kMoviePack, &options::moviePack, &options::setMoviePack, &Saved::moviePack,
-                   "The upscaled movies of the movie_pack folder (next to texture_pack), in place of the disc's (from the next "
-                   "movie). Off: the disc's.");
+                   "The upscaled movies of the movie_pack folder (next to the game or in the user folder), in place of the "
+                   "disc's (from the next movie). Off: the disc's.");
             if (!g_status.empty())
                 ImGui::TextDisabled("%s", g_status.c_str());
         }

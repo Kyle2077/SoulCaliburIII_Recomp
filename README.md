@@ -194,13 +194,16 @@ boot, kept in `sc3.ini` as `wide_start`) to start in 4:3, or set `SC3_WIDE_START
 Turn it on in the Game tab (F2, kept in `sc3.ini` as `thx_film`) or set `SC3_THX_FILM=1`, which wins over `sc3.ini`
 (`SC3_THX_FILM=0` keeps it off).
 
-**HD movies** (on when there are some): a full-screen movie or a menu's preview with a file in the `movie_pack` folder
-(next to `texture_pack`, in the user folder) is played from that file, its sound still the disc's. A file is
-`movie_pack/<index>_<key>.mp4` (H.264, one picture for each of the disc's, a whole multiple of its size for a
-preview): `scripts/sc3_movies_extract.py <disc> <folder>` writes the disc's movies under those names (as `.sfd`) for an
-upscaler to start from, with `movies.txt` listing them. Nothing of the game is in the repository: a pack is the
-player's own. Turn it off in the Game tab (F2, kept in `sc3.ini` as `movie_pack`, from the next movie) or set
-`SC3_MOVIE_PACK=0`, which wins over `sc3.ini`.
+**HD movies** (on when there are some): a full-screen movie or a menu's preview with a file in a `movie_pack` folder
+(next to the game's executable or in the user folder, the first of the two that has the file) is played from that
+file, its sound still the disc's. A file is `movie_pack/<index>_<key>.mp4`: H.264, one picture for each of the disc's
+(the same frame rate and length), a full-screen movie at most 4 times the disc's size each way, a preview a whole
+multiple of its size (8 at most). Its colours follow the file's own tags (BT.601 when it has none). A file that does
+not fit is left out, with a line in the log saying why, and the disc's pictures are shown.
+`scripts/sc3_movies_extract.py <disc> <folder>` writes the disc's movies under those names (as `.sfd`) for an upscaler
+to start from, with `movies.txt` listing them. Nothing of the game is in the repository: a pack is the player's own.
+Turn it off in the Game tab (F2, kept in `sc3.ini` as `movie_pack`, from the next movie) or set `SC3_MOVIE_PACK=0`,
+which wins over `sc3.ini`.
 
 **Modern start-up** (off by default): with this game's save on the card, the start screens and the memory card's check
 run hidden and as fast as the PC goes, under a black screen with a spinner and "Loading" (in the game's language on the
