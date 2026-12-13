@@ -3,6 +3,7 @@
 // held as the renderer's backdrop for frames with no kick, smaller ones (menu previews) a picture the 2D builders ask for by
 // handle, their ADX soundtracks go to the mixer through the port's PCM stream. Any other start reports its end straight away.
 #include "sc3_draw.h"
+#include "sc3_film.h"
 
 #include "bozo/audio/port_stream.h"
 #include "bozo/libs/cd.h"
@@ -58,6 +59,8 @@ namespace sc3::movies
             return word;
         }
 
+        void stopPlayer(uint32_t handle);
+
         // The task's end leaves the job it runs for marked playing unless the job is released here.
         void taskEndReleasesJob(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
@@ -65,6 +68,9 @@ namespace sc3::movies
             if (movieState && readWord(runtime, movieState + 8u) == getRegU32(ctx, 4))
                 if (uint8_t *p = runtime->memory.hostPointer(movieState + 8u, 4))
                     std::memset(p, 0, 4);
+            // MovieTaskEnd releases the player's handle at job + 0x58. Retire its backdrop before guest cleanup can yield.
+            if (const uint32_t job = getRegU32(ctx, 4))
+                stopPlayer(readWord(runtime, job + 0x58u));
             fn::MovieTaskEnd(rdram, ctx, runtime);
         }
 
@@ -90,62 +96,6 @@ namespace sc3::movies
             uint32_t width = 0, height = 0;
             std::vector<uint8_t> rgba;
         };
-
-        // The full-screen film's black bands: the rows dark in every picture shown since the film began (an all-dark
-        // picture, a fade, tells nothing). With the game's 16:9 setting on, the film is shown without them, enlarged in
-        // proportion about its centre, its sides cut (which also hides the shaking columns at the left edge of the films'
-        // pictures); in 4:3 it keeps them.
-        struct FilmBands
-        {
-            uint32_t width = 0, height = 0, top = 0, bottom = 0; // bottom: past the last lit row
-            bool lit = false;
-
-            void see(const std::vector<uint32_t> &rgba, uint32_t w, uint32_t h)
-            {
-                if (w != width || h != height)
-                    *this = FilmBands{}, width = w, height = h;
-                if (rgba.size() < static_cast<size_t>(w) * h)
-                    return;
-                const auto rowLit = [&](uint32_t y)
-                {
-                    const uint32_t *row = rgba.data() + static_cast<size_t>(y) * w;
-                    for (uint32_t x = 0; x < w; ++x)
-                        if ((row[x] & 0xFFu) > 40u || ((row[x] >> 8) & 0xFFu) > 40u || ((row[x] >> 16) & 0xFFu) > 40u)
-                            return true;
-                    return false;
-                };
-                uint32_t first = 0;
-                while (first < h && !rowLit(first))
-                    ++first;
-                if (first == h)
-                    return;
-                uint32_t end = h;
-                while (end > first && !rowLit(end - 1u))
-                    --end;
-                if (!lit)
-                    top = first, bottom = end, lit = true;
-                else
-                    top = std::min(top, first), bottom = std::max(bottom, end);
-            }
-
-            // u0 v0 u1 v1; only bands of at most 15 % in all are left out (a title lit in a strip stays whole).
-            void view(float out[4], bool wide) const
-            {
-                out[0] = 0.0f, out[1] = 0.0f, out[2] = 1.0f, out[3] = 1.0f;
-                if (!wide || !lit || bottom <= top || height == 0u || static_cast<float>(bottom - top) < static_cast<float>(height) * 0.85f)
-                    return;
-                out[1] = static_cast<float>(top) / static_cast<float>(height);
-                out[3] = static_cast<float>(bottom) / static_cast<float>(height);
-                const float half = 0.5f * (out[3] - out[1]);
-                out[0] = 0.5f - half;
-                out[2] = 0.5f + half;
-            }
-        };
-        std::mutex g_filmMutex;
-        FilmBands g_film;
-        // Where the game last placed the film (0x217458's GS rectangle) and its 16:9 setting then.
-        float g_filmRect[4] = {1728.0f, 1824.0f, 2368.0f, 2272.0f};
-        bool g_filmWide = false;
 
         class SfdPlayer
         {
@@ -185,10 +135,7 @@ namespace sc3::movies
                 }
                 if (file == 0u)
                     introStarted = true;
-                {
-                    std::lock_guard<std::mutex> lock(g_filmMutex);
-                    g_film = FilmBands{};
-                }
+                m_bands.film(file);
                 m_thread = std::thread([this] { decode(); });
                 return true;
             }
@@ -222,7 +169,7 @@ namespace sc3::movies
                     m_wake.wait(lock, ready);
                 m_now = now;
                 advanceLocked();
-                if (m_fullScreen)
+                if (m_fullScreen && !m_placement.ended && m_placement.gap <= 4)
                     showBackdropLocked();
                 updateEndLocked();
             }
@@ -260,16 +207,19 @@ namespace sc3::movies
                 return true;
             }
 
-            std::shared_ptr<const bozo::render::Texture> fullScreenPicture()
+            std::shared_ptr<const bozo::render::Texture> fullScreenPicture(const float *placement, float rect[4], float view[4])
             {
                 std::lock_guard<std::mutex> lock(m_mutex);
-                return m_active && m_fullScreen && m_backdropShown ? m_picture : nullptr;
-            }
-
-            bool fullScreenPlaying()
-            {
-                std::lock_guard<std::mutex> lock(m_mutex);
-                return m_active && m_fullScreen;
+                if (!m_active || !m_fullScreen)
+                    return nullptr;
+                if (!m_placement.show(twoD::scene(), placement))
+                {
+                    clearBackdropLocked();
+                    return nullptr;
+                }
+                std::copy_n(m_placement.rect, 4, rect);
+                m_bands.view(view, twoD::shownWide());
+                return m_picture;
             }
 
             // RGBA rows, alpha 0x80 = 1.0 or a mask movie's luma from the picture's bottom half. Nothing is copied while `known` is
@@ -364,13 +314,9 @@ namespace sc3::movies
                 screen.originY = 0.0f;
                 screen.width = 640.0f;
                 screen.height = 448.0f;
-                float view[4], rect[4];
-                {
-                    std::lock_guard<std::mutex> lock(g_filmMutex);
-                    g_film.see(picture->rgba, picture->width, picture->height);
-                    g_film.view(view, g_filmWide);
-                    std::copy(g_filmRect, g_filmRect + 4, rect);
-                }
+                float view[4];
+                m_bands.view(view, twoD::shownWide());
+                const float *rect = m_placement.rect;
                 const float width = (rect[2] - rect[0]) / (view[2] - view[0]), height = (rect[3] - rect[1]) / (view[3] - view[1]);
                 m_picture = picture;
                 renderer.setBackdrop(std::move(picture), screen, rect[0] - 1728.0f - view[0] * width, rect[1] - 1824.0f - view[1] * height,
@@ -574,6 +520,8 @@ namespace sc3::movies
             bozo::libs::DiscImage m_disc;
             std::vector<uint8_t> m_read;
             std::thread m_thread;
+            FilmBands m_bands;
+            FilmPlacement m_placement;
             std::mutex m_mutex;
             std::condition_variable m_wake;
             uint64_t m_base = 0, m_size = 0, m_position = 0, m_decoded = 0, m_ticks = 0, m_backdropVersion = 0;
@@ -765,13 +713,6 @@ namespace sc3::movies
                 x1 = x0 + fw;
                 y1 = y0 + static_cast<float>(h);
             }
-#ifdef SC3_HAVE_FFMPEG
-            {
-                std::lock_guard<std::mutex> lock(g_filmMutex);
-                g_filmWide = wide;
-                g_filmRect[0] = x0, g_filmRect[1] = y0, g_filmRect[2] = x1, g_filmRect[3] = y1;
-            }
-#endif
             ot::drawMovie(rdram, x0, y0, x1, y1);
             fn::MovieFullScreenDraw(rdram, ctx, runtime);
         }
@@ -873,31 +814,14 @@ namespace sc3::movies
         return {};
     }
 
-    void filmView(float view[4])
-    {
-        view[0] = 0.0f, view[1] = 0.0f, view[2] = 1.0f, view[3] = 1.0f;
-#ifdef SC3_HAVE_FFMPEG
-        std::lock_guard<std::mutex> lock(g_filmMutex);
-        g_film.view(view, g_filmWide);
-#endif
-    }
-
-    bool fullScreenPlaying()
+    std::shared_ptr<const bozo::render::Texture> fullScreenPicture(const float *placement, float rect[4], float view[4])
     {
 #ifdef SC3_HAVE_FFMPEG
         for (const auto &entry : g_players)
-            if (entry.second->fullScreenPlaying())
-                return true;
-#endif
-        return false;
-    }
-
-    std::shared_ptr<const bozo::render::Texture> fullScreenPicture()
-    {
-#ifdef SC3_HAVE_FFMPEG
-        for (const auto &entry : g_players)
-            if (auto picture = entry.second->fullScreenPicture())
+            if (auto picture = entry.second->fullScreenPicture(placement, rect, view))
                 return picture;
+#else
+        (void)placement, (void)rect, (void)view;
 #endif
         return nullptr;
     }

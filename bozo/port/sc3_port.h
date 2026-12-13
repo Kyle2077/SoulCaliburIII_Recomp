@@ -147,11 +147,7 @@ namespace sc3
         // A smaller movie's current picture by Sofdec handle, for the 2D builders: RGBA rows (alpha 0x80 = 1.0), nothing copied while `known` is
         // its number.
         bool picture(PS2Runtime *runtime, uint32_t handle, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number);
-        std::shared_ptr<const bozo::render::Texture> fullScreenPicture();
-        bool fullScreenPlaying();
-        // The part of the full-screen film shown, u0 v0 u1 v1 of its picture: with the game's 16:9 setting on, its black
-        // bands left out, kept in proportion and centred (else, or when it has none, the whole picture).
-        void filmView(float view[4]);
+        std::shared_ptr<const bozo::render::Texture> fullScreenPicture(const float *placement, float rect[4], float view[4]);
         void shutdown();
         std::string unsaveable();
         void stateLoaded();
