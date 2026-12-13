@@ -1,13 +1,13 @@
 #include "sc3_settings.h"
 
 #include "sc3_port.h"
+#include "sc3_volume.h"
 
 #include "bozo/app/app.h"
 #include "bozo/app/settings_tabs.h"
 
 #include <imgui.h>
 
-#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -28,7 +28,7 @@ namespace sc3::settings
             bool thxFilm = false;
             bool wideStart = true;
             bool modernStart = false;
-            int movieVolume = 100; // percent
+            int movieVolume = 100;
         };
         Saved g_saved;
         std::string g_status;
@@ -54,6 +54,13 @@ namespace sc3::settings
         {
             const char *value = std::getenv(name);
             return value && *value ? value : nullptr;
+        }
+
+        const char *volumeAtLaunch()
+        {
+            int percent = 0;
+            const char *value = environment(kMovieVolume);
+            return value && options::parseVolume(value, percent) ? value : nullptr;
         }
 
         std::string trim(const std::string &text)
@@ -106,7 +113,7 @@ namespace sc3::settings
                 else if (name == "modern_start")
                     parseOnOff(value, g_saved.modernStart);
                 else if (name == "movie_volume")
-                    g_saved.movieVolume = std::clamp(std::atoi(value.c_str()), 0, 100);
+                    options::parseVolume(value.c_str(), g_saved.movieVolume);
             }
         }
 
@@ -215,11 +222,12 @@ namespace sc3::settings
                 if (ImGui::SliderInt("Movie volume", &volume, 0, 100, "%d %%"))
                 {
                     options::setMovieVolume(volume);
-                    g_saved.movieVolume = volume;
+                    g_saved.movieVolume = options::movieVolume();
                 }
                 if (ImGui::IsItemDeactivatedAfterEdit())
                     saved();
-                launchValue(kMovieVolume);
+                if (volumeAtLaunch())
+                    launchValue(kMovieVolume);
                 help("The movies' sound (the intro, the endings, the Chronicles'), against the rest of the game's (applies at "
                      "once). 100: as the game has it.");
             }
@@ -258,7 +266,7 @@ namespace sc3::settings
             options::setWideStart(g_saved.wideStart);
         if (!environment(kModernStart))
             options::setModernStart(g_saved.modernStart);
-        if (!environment(kMovieVolume))
+        if (!volumeAtLaunch())
             options::setMovieVolume(g_saved.movieVolume);
         bozo::app::ui::registerTab("Game", &draw);
     }

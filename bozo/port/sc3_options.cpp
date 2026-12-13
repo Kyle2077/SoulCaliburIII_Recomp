@@ -3,6 +3,7 @@
 // start-up, off, the game's 16:9 setting before a save is loaded, on, the start-up loading screen, off, and the movies'
 // sound volume, 100 %. Read on the game's thread, set from the settings window's.
 #include "sc3_port.h"
+#include "sc3_volume.h"
 
 #include <algorithm>
 #include <atomic>
@@ -42,11 +43,11 @@ namespace sc3::options
             const char *setting = std::getenv("SC3_MODERN_START");
             return setting && *setting != '\0' && *setting != '0';
         }();
-        // The movies' sound, in percent (SC3_MOVIE_VOLUME, else the Game tab's): 100 as the game has it.
         std::atomic<int> g_movieVolume = []
         {
-            const char *setting = std::getenv("SC3_MOVIE_VOLUME");
-            return setting && *setting ? std::clamp(std::atoi(setting), 0, 100) : 100;
+            int percent = 100;
+            parseVolume(std::getenv("SC3_MOVIE_VOLUME"), percent);
+            return percent;
         }();
     }
 
