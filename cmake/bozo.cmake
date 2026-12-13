@@ -166,6 +166,14 @@ if(sc3_rae_code_end)
         COMMENT "R-AE's code past .text")
 endif()
 
+# Only the US 1.01 disc has verified command scripts and action addresses.
+# A supplied externals list may not route these entries through the runtime.
+if(sc3_region STREQUAL "NTSC" AND sc3_elf_sha1 STREQUAL "9bbb67a70137052931bc245855eedeee6bbe5b49"
+   AND SC3_WINDOW AND NOT SC3_EXTERNALS)
+    list(APPEND sc3_port_defines SC3_INPUT_ASSIST=1)
+    list(APPEND sc3_overrides_args --literals sc3_input_assist.cpp)
+endif()
+
 set(gen_dir "${CMAKE_BINARY_DIR}/sc3_gen")
 set(region_dir "${CMAKE_BINARY_DIR}/sc3_region")
 set(overrides_list "${gen_dir}/sc3_overrides.txt")

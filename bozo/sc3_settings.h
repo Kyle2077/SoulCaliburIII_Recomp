@@ -5,6 +5,6 @@
 namespace sc3::settings
 {
     void install();
-    // The Cheats tab (sc3_cheats_tab.cpp): sc3::cheats' switches, never saved.
+    // The Cheats tab (sc3_cheats_tab.cpp): Input Assist is saved separately from the session-only battle cheats.
     void installCheats();
 }

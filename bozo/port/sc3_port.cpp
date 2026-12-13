@@ -9,6 +9,13 @@
 #include <cstring>
 #include <string>
 
+#ifdef SC3_INPUT_ASSIST
+namespace sc3::assist
+{
+    void install(Registry &runtime);
+}
+#endif
+
 namespace sc3::rae
 {
     void install(Registry &runtime); // sc3_rae.cpp
@@ -29,6 +36,9 @@ namespace
         sc3::movies::install(runtime);
         sc3::audio::install(runtime);
         sc3::cheats::install(runtime);
+#ifdef SC3_INPUT_ASSIST
+        sc3::assist::install(runtime);
+#endif
         sc3::tutorial::install(runtime);
         sc3::rae::install(runtime);
     }

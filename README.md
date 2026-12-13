@@ -213,7 +213,29 @@ make one); a card screen still up after 1200 frames (a damaged save waiting for 
 Game tab (F2, applies at the next launch, kept in `sc3.ini` as `modern_start`) or set `SC3_MODERN_START=1`, which wins
 over `sc3.ini` (`SC3_MODERN_START=0` keeps it off).
 
-**Cheats** (all off by default, never saved): the Cheats tab (F2) switches them while playing, and the variables below
+**Input Assist** (F2 → Cheats, off by default) widens the timing of selected moves for both human players.
+It is available in window builds of the US 1.01 disc (SLUS-21216) with the standard externals list.
+The choice takes effect immediately and is saved in `input_assist.ini` in the user folder. The headless
+runner and computer-controlled fighters keep the original timings.
+
+Count game frames from the preceding press, with that press at frame 0. Directions use the numeric keypad
+with the fighter facing right (6 forward, 4 back, 2 down). A, B, K and G are the game's attack and guard buttons.
+
+| Fighter | Move | With Input Assist |
+|---|---|---|
+| Mitsurugi | A+B, B | Press B at 30–50 for the third hit. An early B takes priority over the alternate second strike. |
+| Mitsurugi | B → A | Precise at 1–7, including A while still holding B. The attack throw still needs the right hit and distance. |
+| Mitsurugi | 6B → 2 | Precise at 1–8. |
+| Mitsurugi | 214A, A A A | Repeated A presses during Half Moon Death count toward the follow-ups. Holding A does not repeat it. |
+| Taki | 66B:A | Normal at 3–12 and 18–19, precise at 13–17. |
+| Siegfried | B → 4 | Precise at 1–6, normal at 7–8. Simultaneous 4B is unchanged. |
+| Siegfried | A:A | Normal at 2–4, precise at 5–17. Release A and press it again. |
+| Siegfried | agA | Cancel standing A with G, then press A again. Both gaps must be 1–16. Both at 1–12 give the precise version. |
+
+After a successful A cancel, a fresh standing A within that window can become agA even after recovery.
+Wait more than 16 frames after G for a separate A. Simultaneous A+G keeps its throw.
+
+**Battle cheats** (all off by default, never saved): the Cheats tab (F2) switches them while playing, and the variables below
 turn them on at launch (`sc3-headless` too). **The computer's fighters do nothing** (`SC3_NO_AI=1`): a fighter the
 computer plays has its pad held released, so it stands without attacking or guarding. **Infinite health** and **One-hit
 KO** are by side of the fight, 1P and 2P (`SC3_INFINITE_HEALTH` and `SC3_ONE_HIT_KO`: `1`, `2` or `12`, any other

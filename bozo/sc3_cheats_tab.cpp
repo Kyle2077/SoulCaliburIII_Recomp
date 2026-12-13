@@ -10,11 +10,59 @@
 #include <cstdlib>
 #include <string>
 
+#ifdef SC3_INPUT_ASSIST
+#include "sc3_input_assist.h"
+
+#include "bozo/app/app.h"
+
+#include <filesystem>
+#include <fstream>
+#include <string>
+#endif
+
 namespace sc3::settings
 {
     namespace
     {
         namespace ui = bozo::app::ui;
+
+#ifdef SC3_INPUT_ASSIST
+        std::filesystem::path assistPath;
+        bool saveFailed = false;
+
+        void loadAssist()
+        {
+            const auto folder = bozo::app::userDirectory();
+            if (folder.empty())
+                return;
+            assistPath = folder / "input_assist.ini";
+            std::ifstream in(assistPath);
+            std::string key, value;
+            char equals = 0;
+            if (in >> key >> equals >> value && key == "enabled" && equals == '=' &&
+                (value == "on" || value == "off"))
+                assist::enabled.store(value == "on", std::memory_order_relaxed);
+        }
+
+        bool saveAssist(bool on)
+        {
+            if (assistPath.empty())
+                return false;
+            auto temp = assistPath;
+            temp += ".tmp";
+            std::ofstream out(temp, std::ios::trunc);
+            out << "enabled = " << (on ? "on" : "off") << '\n';
+            out.close();
+            std::error_code ec;
+            if (out) {
+                std::filesystem::rename(temp, assistPath, ec);
+                if (!ec)
+                    return true;
+            }
+            std::filesystem::remove(temp, ec);
+            return false;
+        }
+#endif
 
         std::string atLaunch(std::string text, const char *variable)
         {
@@ -44,6 +92,21 @@ namespace sc3::settings
 
         void draw()
         {
+#ifdef SC3_INPUT_ASSIST
+            bool on = assist::enabled.load(std::memory_order_relaxed);
+            if (ImGui::Checkbox("Input Assist", &on))
+            {
+                assist::generation.fetch_add(1, std::memory_order_relaxed);
+                assist::enabled.store(on, std::memory_order_relaxed);
+                saveFailed = !saveAssist(on);
+            }
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("Wider timing windows for selected Mitsurugi, Taki and Siegfried moves on both pads. Saved automatically.");
+            if (saveFailed)
+                ImGui::TextColored(ImVec4(1.0f, 0.72f, 0.3f, 1.0f), "Could not save input_assist.ini. Change applies until exit.");
+            ImGui::PopTextWrapPos();
+            ImGui::SeparatorText("Battle cheats");
+#endif
             const bool fight = cheats::health(0) >= 0.0f;
             ImGui::PushTextWrapPos(0.0f);
             ImGui::TextDisabled(fight ? "In a fight scene (the attract mode's too): changes apply at once." : "They act in a fight scene. Not saved: off at each launch "
@@ -70,5 +133,11 @@ namespace sc3::settings
         }
     }
 
-    void installCheats() { bozo::app::ui::registerTab("Cheats", &draw); }
+    void installCheats()
+    {
+#ifdef SC3_INPUT_ASSIST
+        loadAssist();
+#endif
+        bozo::app::ui::registerTab("Cheats", &draw);
+    }
 }
