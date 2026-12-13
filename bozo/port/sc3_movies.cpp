@@ -9,6 +9,7 @@
 #include "sc3_crc32.h"
 #include "sc3_draw.h"
 #include "sc3_film.h"
+#include "sc3_movie_pack.h"
 
 #include "bozo/app/app.h"
 
@@ -31,6 +32,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -106,19 +108,31 @@ namespace sc3::movies
             std::vector<uint8_t> rgba;
         };
 
-        // A movie's key in the movie pack: CRC-32 (zlib's) of its first 64 KB and its size (4 bytes, little-endian), as
-        // scripts/sc3_movies_extract.py names it: the same movie on another release finds the same file.
-        std::filesystem::path moviePackFile(uint32_t file, uint32_t key)
+        // The movie_pack folders there are, the game's own first; none with the HD movies off.
+        std::vector<std::filesystem::path> moviePackFolders()
         {
+            std::vector<std::filesystem::path> folders;
             if (!options::moviePack())
-                return {};
-            char name[32];
-            std::snprintf(name, sizeof(name), "%02u_%08x.mp4", file, key);
+                return folders;
             std::error_code ec;
             for (const std::filesystem::path &folder : {bozo::app::executableDirectory(), bozo::app::userDirectory()})
-                if (!folder.empty() && std::filesystem::is_regular_file(folder / "movie_pack" / name, ec))
-                    return folder / "movie_pack" / name;
-            return {};
+                if (!folder.empty() && std::filesystem::is_directory(folder / "movie_pack", ec))
+                    folders.push_back(folder / "movie_pack");
+            return folders;
+        }
+
+        double pictureRate(const AVStream *stream)
+        {
+            const AVRational rate = stream->avg_frame_rate.num > 0 && stream->avg_frame_rate.den > 0 ? stream->avg_frame_rate : stream->r_frame_rate;
+            return rate.num > 0 && rate.den > 0 ? av_q2d(rate) : 0.0;
+        }
+
+        // In seconds, 0 when FFmpeg does not know it.
+        double length(const AVFormatContext *format, const AVStream *stream)
+        {
+            if (stream->duration != AV_NOPTS_VALUE && stream->duration > 0)
+                return static_cast<double>(stream->duration) * av_q2d(stream->time_base);
+            return format->duration != AV_NOPTS_VALUE && format->duration > 0 ? static_cast<double>(format->duration) / AV_TIME_BASE : 0.0;
         }
 
         // The movie pack's file, read through its own I/O (the kit's FFmpeg has no file protocol).
@@ -182,16 +196,18 @@ namespace sc3::movies
         public:
             ~PackMovie() { close(); }
 
-            bool open(const std::filesystem::path &path)
+            // Why it cannot be played, nothing when it can.
+            std::string open(const std::filesystem::path &path)
             {
                 if (!m_file.open(path))
-                    return false;
+                    return "cannot be opened";
                 auto *buffer = static_cast<uint8_t *>(av_malloc(256u * 1024u));
                 m_io = avio_alloc_context(buffer, 256 * 1024, 0, &m_file, &PackFile::read, nullptr, &PackFile::seek);
                 m_format = avformat_alloc_context();
                 m_format->pb = m_io;
                 if (avformat_open_input(&m_format, nullptr, nullptr, nullptr) != 0 || avformat_find_stream_info(m_format, nullptr) < 0)
-                    return false;
+                    return av_find_input_format("mov") ? "is not a movie this build's FFmpeg reads"
+                                                       : "this build's FFmpeg does not read MP4 (built without the mov demuxer)";
                 for (unsigned i = 0; i < m_format->nb_streams; ++i)
                     if (m_format->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_VIDEO)
                     {
@@ -199,18 +215,25 @@ namespace sc3::movies
                         break;
                     }
                 if (m_index < 0)
-                    return false;
+                    return "has no pictures";
                 const AVCodecParameters *parameters = m_format->streams[m_index]->codecpar;
                 const AVCodec *codec = avcodec_find_decoder(parameters->codec_id);
-                m_video = codec ? avcodec_alloc_context3(codec) : nullptr;
+                if (!codec)
+                    return std::string("this build's FFmpeg has no ") + avcodec_get_name(parameters->codec_id) + " decoder";
+                m_video = avcodec_alloc_context3(codec);
                 if (!m_video || avcodec_parameters_to_context(m_video, parameters) < 0)
-                    return false;
+                    return "cannot be decoded";
                 m_video->thread_count = 0;
                 if (avcodec_open2(m_video, codec, nullptr) < 0)
-                    return false;
+                    return "cannot be decoded";
                 m_packet = av_packet_alloc();
-                return true;
+                return {};
             }
+
+            uint32_t width() const { return static_cast<uint32_t>(std::max(m_video->width, 0)); }
+            uint32_t height() const { return static_cast<uint32_t>(std::max(m_video->height, 0)); }
+            double rate() const { return pictureRate(m_format->streams[m_index]); }
+            double seconds() const { return length(m_format, m_format->streams[m_index]); }
 
             // Its next picture into `frame`; false at its end.
             bool next(AVFrame *frame)
@@ -284,20 +307,23 @@ namespace sc3::movies
                 m_base = static_cast<uint64_t>(lbn) * kSector + entry[0];
                 m_size = entry[1];
                 m_file = file;
+                m_pack.clear();
+                if (const std::vector<std::filesystem::path> folders = moviePackFolders(); !folders.empty())
                 {
                     const uint64_t first = std::min<uint64_t>(m_size, 64u * 1024u);
                     const uint32_t skip = static_cast<uint32_t>(m_base % kSector);
                     std::vector<uint8_t> start(((skip + first + kSector - 1u) / kSector) * kSector);
-                    m_pack.clear();
                     if (m_disc.read(static_cast<uint32_t>(m_base / kSector), static_cast<uint32_t>(start.size() / kSector), start.data()))
                     {
                         const uint32_t size = static_cast<uint32_t>(m_size);
                         const uint8_t sizeBytes[4] = {static_cast<uint8_t>(size), static_cast<uint8_t>(size >> 8), static_cast<uint8_t>(size >> 16),
                                                       static_cast<uint8_t>(size >> 24)};
-                        const uint32_t key = kCrc32(kCrc32(0u, start.data() + skip, static_cast<size_t>(first)), sizeBytes, 4u);
-                        m_pack = moviePackFile(file, key);
-                        std::fprintf(stderr, "[sc3:movies] file %u key %08x%s%s\n", file, key, m_pack.empty() ? "" : ": ",
-                                     m_pack.empty() ? "" : m_pack.string().c_str());
+                        const std::string name = packName(file, kCrc32(kCrc32(0u, start.data() + skip, static_cast<size_t>(first)), sizeBytes, 4u));
+                        std::error_code ec;
+                        for (const std::filesystem::path &folder : folders)
+                            if (m_pack.empty() && std::filesystem::is_regular_file(folder / name, ec))
+                                m_pack = folder / name;
+                        std::fprintf(stderr, "[sc3:movies] file %u: movie_pack/%s%s\n", file, name.c_str(), m_pack.empty() ? " not there" : "");
                     }
                 }
                 m_loop = loop;
@@ -606,15 +632,22 @@ namespace sc3::movies
                     if (video)
                         m_fullScreen = static_cast<uint32_t>(video->width) >= kFullScreenWidth;
                 }
-                // The pack's pictures.
                 std::unique_ptr<PackMovie> pack;
                 if (video && !m_pack.empty())
                 {
                     pack = std::make_unique<PackMovie>();
-                    if (!pack->open(m_pack))
+                    std::string why = pack->open(m_pack);
+                    const AVStream *disc = format->streams[videoIndex];
+                    if (why.empty() && packScale(m_fullScreen, static_cast<uint32_t>(video->width), static_cast<uint32_t>(video->height), pack->width(),
+                                                 pack->height()) == 0u)
+                        why = m_fullScreen ? "is more than 4 times the disc's picture each way" : "is not a whole multiple (8 at most) of the disc's picture";
+                    if (why.empty() && !packTimed(pictureRate(disc), length(format, disc), pack->rate(), pack->seconds()))
+                        why = "has not one picture for each of the disc's (another frame rate or length)";
+                    if (!why.empty())
                     {
-                        std::fprintf(stderr, "[sc3:movies] file %u: cannot read %s, the disc's pictures shown\n", m_file, m_pack.string().c_str());
+                        std::fprintf(stderr, "[sc3:movies] file %u: %s %s, the disc's pictures shown\n", m_file, m_pack.string().c_str(), why.c_str());
                         pack.reset();
+                        m_pack.clear();
                     }
                 }
                 AVFrame *packFrame = pack ? av_frame_alloc() : nullptr;
@@ -635,17 +668,10 @@ namespace sc3::movies
                         Picture out;
                         out.gameWidth = static_cast<uint32_t>(frame->width);
                         out.gameHeight = static_cast<uint32_t>(frame->height);
-                        if (pack && !pack->next(packFrame))
-                            pack.reset(); // shorter than the disc's: the disc's pictures to the end
-                        // A texture movie's picture: the disc's size times a whole number each way, or the disc's pictures.
-                        if (pack && !m_fullScreen &&
-                            (packFrame->width % frame->width != 0 || packFrame->height % frame->height != 0 ||
-                             packFrame->width / frame->width != packFrame->height / frame->height || packFrame->width / frame->width > 8))
-                        {
-                            std::fprintf(stderr, "[sc3:movies] file %u: %dx%d is not a whole multiple of the disc's %dx%d, the disc's pictures shown\n",
-                                         m_file, packFrame->width, packFrame->height, frame->width, frame->height);
+                        // A pack a few pictures short of the disc's, or changing size on the way: the disc's pictures from there.
+                        if (pack && (!pack->next(packFrame) || static_cast<uint32_t>(packFrame->width) != pack->width() ||
+                                     static_cast<uint32_t>(packFrame->height) != pack->height()))
                             pack.reset();
-                        }
                         const AVFrame *shown = pack ? packFrame : frame;
                         scaler = sws_getCachedContext(scaler, shown->width, shown->height, static_cast<AVPixelFormat>(shown->format), shown->width,
                                                       shown->height, AV_PIX_FMT_RGBA, SWS_BILINEAR, nullptr, nullptr, nullptr);
