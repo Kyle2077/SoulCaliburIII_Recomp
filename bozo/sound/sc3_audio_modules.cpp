@@ -30,7 +30,7 @@ namespace sc3::audio
             if (!g_rdram || g_kept.empty() || address < kKeptFrom || address >= kKeptTo || bytes > kKeptTo - address)
                 return data;
             const uint8_t *kept = g_kept.data() + (address - kKeptFrom);
-            if (!announcer::restore(static_cast<uint32_t>(address), data, kept, bytes))
+            if (!announcer::restore(data, kept, bytes))
                 return data;
             static uint32_t told = 0;
             if (told++ < 32u)
