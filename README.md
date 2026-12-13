@@ -147,7 +147,7 @@ disc. On 8 threads (Ryzen 7 7800X3D) a build from nothing took 649 s, 550 of the
 same build (its setup step), show the video settings (display mode, frame rate, render scale, texture upscaling) and the
 anti-flicker filter and mip levels on the game's page, and back up the memory cards. A game set up there keeps its saves,
 settings and logs in its own `recompdata` folder, not in `%APPDATA%\SoulCaliburIII_Recomp`: copy `mc0` and `mc1` (`arcade-edition/mc0` and
-`mc1` for the Arcade Edition) across to bring saves from the launcher. The European disc plays in English there; its language is the `SC3_LANGUAGE` variable. Started from
+`mc1` for the Arcade Edition) across to bring saves from the launcher. The European disc's language is the Game tab's "Language" there (F2, kept in `sc3.ini`, English at first). Started from
 RecompLauncher, SC3 Launcher starts a ready game straight away and leaves updates to RecompLauncher.
 
 | Key | |
@@ -290,7 +290,7 @@ mid-run.
 | `SC3_TEXTURE_DUMP=<folder>` | Each texture the game decodes written once to the folder as `<identity>.png`, the name the `texture_pack` folder takes: a start for a texture pack. Names already there are skipped, so the folder fills over several sessions |
 | `SC3_TEXTURE_EXPORT=1` | With `SC3_TEXTURE_DUMP`: every texture of the packs written at start, without playing (the 3D pack's in `3d/`, the 2D pack's pages in `2d/`) |
 | `SC3_SYMBOL_MAP`, `SC3_ISO` | The symbol map, the disc image |
-| `SC3_LANGUAGE=en\|fr\|de\|es\|it` | The European disc's language (the console setting it reads; also the Game tab's "Language", F2, kept in `sc3.ini`, at the next launch); English when unset |
+| `SC3_LANGUAGE=en\|fr\|de\|es\|it` | The European disc's language (the console setting it reads). Set, it wins over the Game tab's "Language" (F2, kept in `sc3.ini`, at the next launch): SC3 Launcher sets it to the language chosen in its settings. Unset, the Game tab's, else `SC3_LANGUAGE_DEFAULT` (SC3 Launcher sets it to the system's language), else English |
 | `SC3_NO_MOVIES=1` | Skip the one-shot movies (menu preview loops still play) |
 | `SC3_NO_DEFLICKER=1` | The anti-flicker filter off (overrides `sc3.ini`'s `deflicker`) |
 | `SC3_MIPMAPS=0` | Textures at level 0 only (overrides `sc3.ini`'s `mipmaps`; by default stage materials use the game's own mip levels) |
