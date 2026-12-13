@@ -22,9 +22,6 @@ namespace sc3::ot
     namespace
     {
         constexpr uint32_t kBuckets = 0x2000u;
-        constexpr uint32_t kNoMovie = ~0u;
-        constexpr uint32_t kMovieGap = 4u; // frames the film stays drawn after the game last placed it
-
         uint32_t word(const uint8_t *rdram, uint32_t address)
         {
             uint32_t v;
@@ -263,16 +260,14 @@ namespace sc3::ot
         std::memcpy(rdram + addr::Scene + 0x30u, &kind, 4u);
     }
 
-    static void drawPicture(bozo::render::Renderer &renderer, const float rect[4], std::shared_ptr<const bozo::render::Texture> picture)
+    static void drawPicture(bozo::render::Renderer &renderer, const float rect[4], const float view[4],
+                            std::shared_ptr<const bozo::render::Texture> picture)
     {
         bozo::render::Material m;
         m.textured = true;
         m.blend = bozo::render::Material::Blend::Opaque;
         m.depthTest = false;
         m.depthWrite = false;
-        // The part of the film shown (its bands left out, movies::filmView), as the backdrop under the frame shows it.
-        float view[4] = {0.0f, 0.0f, 1.0f, 1.0f};
-        movies::filmView(view);
         const float u0 = view[0], v0 = view[1], u1 = view[2], v1 = view[3];
         bozo::render::Vertex v[6];
         const float corners[6][2] = {{0, 0}, {1, 0}, {0, 1}, {1, 0}, {1, 1}, {0, 1}};
@@ -379,44 +374,8 @@ namespace sc3::ot
         meshes::frameStart();
         draw::frameStart();
         walk(frame, renderer);
-        // The film's picture on every frame it plays, at the last place the game gave: the game places it only on some frames
-        // (the film's 30 pictures a second), and a frame without it showed the backdrop behind, sized otherwise (the film shook
-        // at its sides). Not once the game has stopped placing it (a skip, the film's end): the player may still be on.
-        static float lastRect[4] = {1728.0f, 1824.0f, 2368.0f, 2272.0f};
-        static uint32_t sinceMovie = kNoMovie;
-        if (frame.movie)
-        {
-            std::copy(frame.movieRect, frame.movieRect + 4, lastRect);
-            sinceMovie = 0;
-        }
-        else if (sinceMovie < kNoMovie)
-            ++sinceMovie;
-        std::shared_ptr<const bozo::render::Texture> film = movies::fullScreenPicture();
-        // A frame the decoder had no picture for while a film plays: its last picture again, for up to 4 frames (the
-        // frame showed its backdrop then, the subtitles over the frame hidden by it: they flickered).
-        static std::shared_ptr<const bozo::render::Texture> lastFilm;
-        static int missed = 0;
-        if (film)
-            lastFilm = film, missed = 0;
-        else if (lastFilm && ++missed <= 4 && movies::fullScreenPlaying())
-            film = lastFilm;
-        else
-            lastFilm.reset();
-        // A full-screen film the game never places (the Chronicles of the Sword's: only the window's backdrop showed them,
-        // the frame over it from frame to frame: they blinked black, their subtitles under it): drawn in the frame all the
-        // same, over the whole screen, until it ends. One the game placed: until it stops placing it (a skip, its end: the
-        // player may still be on).
-        static bool placed = false;
-        if (!film)
-            placed = false;
-        else if (sinceMovie == 0)
-            placed = true;
-        const float *filmRect = lastRect;
-        static const float kWholeScreen[4] = {1728.0f, 1824.0f, 2368.0f, 2272.0f};
-        if (film && !placed)
-            filmRect = kWholeScreen;
-        else if (sinceMovie > kMovieGap)
-            film.reset(), lastFilm.reset();
+        float filmRect[4], view[4];
+        auto film = movies::fullScreenPicture(frame.movie ? frame.movieRect : nullptr, filmRect, view);
         // While the film's backdrop shows, the frame is not the whole picture: the window shows the game's frames as they
         // come, not made up between two of them (the frame-rate setting's smoothing mixed two pictures of the film).
         if (s.presentsAlone != !film)
@@ -437,7 +396,7 @@ namespace sc3::ot
         const bool filmShown = film != nullptr;
         if (film)
         {
-            drawPicture(renderer, filmRect, std::move(film));
+            drawPicture(renderer, filmRect, view, std::move(film));
             draw::drawLate(renderer);
         }
         if (frame.displayCopy)
