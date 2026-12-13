@@ -12,6 +12,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
   in `sc3-headless` too. The other discs have no such row and keep the game's own timings. Its two hooks shift a USA
   fight's timing by a few microseconds even with the row off (the moves are unchanged); `sc3_build.py
   --no-input-assist` builds without them.
+- Game tab (F2): **Interface**, Standard or **Modern (alpha)**, by RogerBytes (#110). Modern is an alpha, still being
+  tested: please do not report its bugs yet. With the game's 16:9 setting it draws the menus, the HUD and the buttons
+  at their own shape and placed for 16:9, with the port's retouches: help bands all alike, the Chronicles' screens, the
+  title screen's band, the move list, the mode menu. Kept in `sc3.ini` as `interface`; `SC3_INTERFACE=modern`
+  overrides it. Standard is the game as 0.4.2 draws it, and **2D at its own proportions** (`wide_2d`) keeps its meaning
+  there: nothing changes for a player who does not choose Modern.
+- Game tab (F2), with the Modern interface: **Modern fonts (alpha)**, the menus', the help's and the fights' letters
+  drawn with EB Garamond, BIZ UDPMincho and Della Respira (SIL Open Font License, the licences in
+  `bozo/port/third_party/fonts/`), and the round markers as circles. Kept in `sc3.ini` as `ttf_fonts`;
+  `SC3_TTF_FONTS=1` overrides it.
 
 ## [0.4.2] - 2026-12-13
 

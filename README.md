@@ -366,9 +366,11 @@ mid-run.
 | `SC3_INPUT_ASSIST=1` | USA builds: Input Assist on at launch (also the Cheats tab, F2; overrides `sc3.ini`'s `input_assist`) |
 | `SC3_ASSIST_LOG=1` | USA builds: each action a fighter starts and each of the game's input tests Input Assist answered in its place, in the log (`[sc3:assist]`) |
 | `SC3_WIDE_START=0` | The game starts in its 4:3 setting until a save is loaded (overrides `sc3.ini`'s `wide_start`; by default the console is set to 16:9) |
-| `SC3_WIDE_2D=0..1` | (Also the Game tab's "Interface", F2, kept in `sc3.ini`.) In the game's 16:9 setting: `0` Standard, the 2D as the game draws it, stretched (default); `1` Modern, an alpha still being tested (please do not report its bugs yet): the 2D (menus, the fight's bars, help lines) at its own proportions screen by screen, and the port's retouches (help bands, Chronicles, title screen, and the "Modern fonts" option, `SC3_TTF_FONTS=1`); full-screen pictures stay stretched. Nothing in 4:3 |
+| `SC3_WIDE_2D=0..1` | (Also the Game tab's "2D at its own proportions", F2, kept in `sc3.ini`.) In the game's 16:9 setting, the 2D (menus, the fight's bars, help lines) brought back towards its own proportions, screen by screen: `0` left stretched (default), `1` its 4:3 shape; full-screen pictures stay stretched. Nothing in 4:3 |
+| `SC3_INTERFACE=modern\|standard` | (Also the Game tab's "Interface", F2, kept in `sc3.ini` as `interface`.) `standard` (default): the game as the options above have it. `modern`: the Modern interface, an alpha still being tested (please do not report its bugs yet): in the game's 16:9 setting, the 2D at its own proportions whatever `SC3_WIDE_2D` says, placed for 16:9 screen by screen, and the port's retouches (help bands, Chronicles, title screen, move list, the mode menu). Nothing in 4:3 |
+| `SC3_TTF_FONTS=1` | (Also the Game tab's "Modern fonts", F2, kept in `sc3.ini` as `ttf_fonts`.) With the Modern interface only, an alpha too: the menus', the help's and the fights' letters drawn with EB Garamond, BIZ UDPMincho and Della Respira, and the round markers as circles. The pictures of the big titles it has drawn are listed in the user folder's `fonts_seen.txt`, to make them ahead at the next launch |
 | `SC3_WIDE_ZOOM=1..1.333` | (Also the Game tab's "Fight zoom", F2, on: 1.1, kept in `sc3.ini`.) In the game's 16:9 setting, the camera framed closer in a fight once the bars are on (eased in over half a second): `1` none (default). Nothing in 4:3 |
-| `SC3_2D_DUMP=1` | Every 2D draw and mesh of one frame, two seconds into each scene, in the log (place, size, depth, texture): what the 16:9 rules for a screen are made from (diagnostic) |
+| `SC3_2D_DUMP=1` | Every 2D draw and mesh of one frame, two seconds into each scene, in the log (place, size, depth, texture): what the 16:9 rules for a screen are made from (diagnostic). With the Modern interface: one frame each time a file named `draws.txt` appears in the current folder (its first word names the dump; the file is removed), and each text the game draws from its font pages, once (`[sc3:letters]`) |
 | `SC3_NATIVE_2D=0`, `SC3_NATIVE_MESHES=0` | That layer's hooks not installed: nothing of it is drawn (diagnostic) |
 | `SC3_HOLD_FRAMES=n,...` | The game stands 1 s at the end of those frames, so a capture by frame (`--capture-frames`) has that frame's picture |
 | `SC3_HIDE_EE=<addr>,...`, `SC3_HIDE_TBP=<tbp>,...` | Leave out the draws of those builders, or of textures at those pages (diagnostic) |
@@ -451,4 +453,12 @@ repository. Never commit or redistribute it.
   launcher and release pattern this port follows.
 - The earlier build used [PS2Recomp](https://github.com/ran-j/PS2Recomp) by ran-j and contributors, through
   [TheBozos/PS2Recomp](https://github.com/TheBozos/PS2Recomp).
+- The Modern fonts (an option, off by default) are drawn with three fonts under the
+  [SIL Open Font License 1.1](https://openfontlicense.org), embedded in the game with their licences in
+  `bozo/port/third_party/fonts/`: [EB Garamond](https://github.com/octaviopardo/EBGaramond12) (© 2017 The EB Garamond
+  Project Authors; its 600 weight, the menus' characters only), [BIZ UDPMincho](https://github.com/googlefonts/morisawa-biz-ud-mincho)
+  (© 2022 The BIZ UDMincho Project Authors; its Latin characters only) and Della Respira (© 2011-2012 Nathan Willis,
+  with Reserved Font Name "Della Respira"; as it is for the fights' timer, and a modified copy named "SC3 Titres", two
+  glyphs redrawn, for the big titles). They are read with [stb_truetype](https://github.com/nothings/stb) 1.28 by Sean
+  Barrett and contributors (public domain or MIT, `bozo/port/third_party/stb_truetype.h`).
 - *Soulcalibur III* © Bandai Namco Entertainment, developed by Project Soul. This is an unofficial fan project, not affiliated with or endorsed by them.
