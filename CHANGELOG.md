@@ -34,7 +34,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 ### Changed
 - BozoEngine 0.7.58 instead of 0.7.52: the settings window (F2) is redrawn for a controller (its sections on the left,
   the Controls split between the controller and the keyboard and mouse), and a Switch Pro controller's or a Joy-Con
-  pair's buttons are named as Nintendo prints them.
+  pair's buttons are named as Nintendo prints them. The Game and Cheats tabs are drawn as its rows: each setting's
+  name and what it does on the left, its switch on the right, each cheat's sides on its own row.
 - A fight's frames stay on schedule: it ran at 59 frames a second where the game asks 59.94, a picture shown twice one
   to four times a second. The start-up screens hidden under the loading screen no longer wait for their real time
   (about 6 s).
