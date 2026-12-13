@@ -512,17 +512,19 @@ namespace sc3::draw
 
     void setFilm(bool playing) { g_film = playing; }
 
+    bool cardTells(uint32_t id)
+    {
+        constexpr uint32_t kTelling[] = {0x10u, 0x11u, 0x12u, 0x13u, 0x14u, 0x1Au, 0x1Bu, 0x1Cu, 0x1Du, 0x45u, 0x46u};
+        return std::find(std::begin(kTelling), std::end(kTelling), id) != std::end(kTelling);
+    }
+
     void cardMessage(uint32_t id, uint32_t)
     {
-        // The messages that only tell (checking, loading, saving, formatting, creating, and their ends): the message box
-        // hidden. Any other (a question, an error, a press asked for): shown. Asked for with every message, not telling
-        // what it is: the slot's title, Yes and No (a question asks for its own line besides).
-        constexpr uint32_t kTelling[] = {0x10u, 0x11u, 0x12u, 0x13u, 0x14u, 0x15u, 0x1Au, 0x1Bu, 0x1Cu, 0x1Du, 0x45u, 0x46u};
+        // Asked for with every message, not telling what it is: the slot's title, Yes and No.
         if (id == 0x34u || id == 0x35u || id == 0x02u || id == 0x27u || id == 0x28u)
             return;
-        const bool telling = std::find(std::begin(kTelling), std::end(kTelling), id) != std::end(kTelling);
-        g_cardTelling = telling;
-        if (telling)
+        g_cardTelling = cardTells(id);
+        if (g_cardTelling)
             g_cardBoxSeen = g_cardFrames;
     }
 

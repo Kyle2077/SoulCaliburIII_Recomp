@@ -108,8 +108,7 @@ namespace sc3::rae
         // 0x204B68 called from inside the state machine: its return address on the stack).
         void cardWait(uint8_t *rdram, R5900Context *ctx, uint32_t id)
         {
-            constexpr uint32_t kTelling[] = {0x11u, 0x12u, 0x13u, 0x14u, 0x15u, 0x1Au, 0x1Bu, 0x1Cu, 0x1Du, 0x45u, 0x46u};
-            if (!options::quickSaves() || std::find(std::begin(kTelling), std::end(kTelling), id) == std::end(kTelling))
+            if (!options::quickSaves() || !draw::cardTells(id))
                 return;
             const uint32_t sp = getRegU32(ctx, 29) & kRamMask;
             if (sp + 4u > 0x02000000u)
