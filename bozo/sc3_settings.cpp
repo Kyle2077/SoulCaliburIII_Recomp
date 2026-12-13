@@ -1,5 +1,6 @@
 #include "sc3_settings.h"
 
+#include "sc3_language.h"
 #include "sc3_port.h"
 #include "sc3_volume.h"
 
@@ -29,6 +30,7 @@ namespace sc3::settings
             bool wideStart = true;
             bool modernStart = false;
             int movieVolume = 100;
+            std::string language;
         };
         Saved g_saved;
         std::string g_status;
@@ -37,12 +39,13 @@ namespace sc3::settings
         constexpr const char *kMipmaps = "SC3_MIPMAPS";
         constexpr const char *kPalDialog = "SC3_PAL_DIALOG";
         constexpr const char *kThxFilm = "SC3_THX_FILM";
-        constexpr bool kEuropeanDisc = std::string_view(region::kBootElf) == "SCES_533.12";
         constexpr const char *kWide2d = "SC3_WIDE_2D";
         constexpr const char *kWideZoom = "SC3_WIDE_ZOOM";
         constexpr const char *kWideStart = "SC3_WIDE_START";
         constexpr const char *kModernStart = "SC3_MODERN_START";
         constexpr const char *kMovieVolume = "SC3_MOVIE_VOLUME";
+        constexpr const char *kLanguage = "SC3_LANGUAGE";
+        constexpr const char *kLanguageNames[] = {"English", "Fran\xc3\xa7" "ais", "Deutsch", "Espa\xc3\xb1" "ol", "Italiano"};
 
         std::filesystem::path configPath()
         {
@@ -114,6 +117,8 @@ namespace sc3::settings
                     parseOnOff(value, g_saved.modernStart);
                 else if (name == "movie_volume")
                     options::parseVolume(value.c_str(), g_saved.movieVolume);
+                else if (name == "language" && options::languageCode(value))
+                    g_saved.language = value;
             }
         }
 
@@ -135,6 +140,7 @@ namespace sc3::settings
                     "# (stretched). wide_zoom: on (the fights' 3D zoomed 1.1 in 16:9) or off.\n"
                     "# modern_start: on (with a save, the memory card's screens hidden under a loading screen) or off (the game's own).\n"
                     "# movie_volume (SC3_MOVIE_VOLUME overrides it): the movies' sound, 0 to 100 (percent; 100 as the game has it).\n"
+                    "# language, the European disc only: en, fr, de, es or it (at the next launch; none: English).\n"
                     "\n[sc3]\n"
                  << "deflicker = " << (g_saved.deflicker ? "on" : "off") << "\n"
                  << "mipmaps = " << (g_saved.mipmaps ? "on" : "off") << "\n"
@@ -144,7 +150,8 @@ namespace sc3::settings
                  << "wide_2d = " << (g_saved.wide2d ? "on" : "off") << "\n"
                  << "wide_zoom = " << (g_saved.wideZoom ? "on" : "off") << "\n"
                  << "modern_start = " << (g_saved.modernStart ? "on" : "off") << "\n"
-                 << "movie_volume = " << g_saved.movieVolume << "\n";
+                 << "movie_volume = " << g_saved.movieVolume << "\n"
+                 << "language = " << g_saved.language << "\n";
             return static_cast<bool>(file);
         }
 
@@ -233,6 +240,27 @@ namespace sc3::settings
             }
             ImGui::SeparatorText("Boot");
             if (kEuropeanDisc)
+            {
+                const std::string chosen = options::language();
+                const bool atLaunch = environment(kLanguage) != nullptr;
+                int current = 0;
+                for (int i = 0; i < 5; ++i)
+                    if (chosen == options::kLanguageCodes[i])
+                        current = i;
+                ImGui::BeginDisabled(atLaunch);
+                if (ImGui::Combo("Language", &current, kLanguageNames, 5))
+                {
+                    g_saved.language = options::kLanguageCodes[current];
+                    options::setSavedLanguage(g_saved.language);
+                    saved();
+                }
+                ImGui::EndDisabled();
+                launchValue(kLanguage);
+                help(atLaunch ? "The game's language, set for this launch by SC3 Launcher's settings (Game language) or the "
+                                "SC3_LANGUAGE variable."
+                              : "The game's language, the disc's own (applies at the next launch).");
+            }
+            if (kEuropeanDisc)
                 option("PAL50 / PAL60 question", kPalDialog, &options::palDialog, &options::setPalDialog, &Saved::palDialog,
                        "The disc's question at boot, 50 or 60 Hz, made for a TV that could not show 60 (applies at the next "
                        "boot). Off: the game starts in PAL60 without asking.");
@@ -268,6 +296,7 @@ namespace sc3::settings
             options::setModernStart(g_saved.modernStart);
         if (!volumeAtLaunch())
             options::setMovieVolume(g_saved.movieVolume);
+        options::setSavedLanguage(g_saved.language);
         bozo::app::ui::registerTab("Game", &draw);
     }
 }

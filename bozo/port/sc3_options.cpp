@@ -3,11 +3,14 @@
 // start-up, off, the game's 16:9 setting before a save is loaded, on, the start-up loading screen, off, and the movies'
 // sound volume, 100 %. Read on the game's thread, set from the settings window's.
 #include "sc3_port.h"
+#include "sc3_language.h"
 #include "sc3_volume.h"
 
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
+#include <mutex>
+#include <string>
 
 namespace sc3::options
 {
@@ -65,4 +68,25 @@ namespace sc3::options
     void setModernStart(bool on) { g_modernStart.store(on, std::memory_order_relaxed); }
     int movieVolume() { return g_movieVolume.load(std::memory_order_relaxed); }
     void setMovieVolume(int percent) { g_movieVolume.store(std::clamp(percent, 0, 100), std::memory_order_relaxed); }
+
+    namespace
+    {
+        std::mutex g_languageMutex;
+        std::string chosen(const std::string &saved)
+        {
+            return chosenLanguage(std::getenv("SC3_LANGUAGE"), saved, std::getenv("SC3_LANGUAGE_DEFAULT"), kEuropeanDisc);
+        }
+        std::string g_language = chosen({});
+    }
+
+    std::string language()
+    {
+        std::lock_guard<std::mutex> lock(g_languageMutex);
+        return g_language;
+    }
+    void setSavedLanguage(const std::string &code)
+    {
+        std::lock_guard<std::mutex> lock(g_languageMutex);
+        g_language = chosen(code);
+    }
 }

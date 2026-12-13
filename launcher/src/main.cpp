@@ -382,6 +382,7 @@ struct App
     bool managed = false;
     std::set<std::string> crashesBefore;
     std::string crashReport;
+    std::string gameIniLanguage;
     long gameExit = 0;
     bool gameProblem = false;
     std::string launchError;
@@ -460,6 +461,7 @@ struct App
         cfg.load(p.launcherIni);
         g_fr = (cfg.language.empty() ? plat::systemLanguage() : cfg.language) == "fr";
         video.load(p.videoIni);
+        readGameIni();
 
         if (!exists(p.script))
             missingPart = plat::str(fs::path(L"source") / L"scripts" / L"sc3_build.py");
@@ -663,6 +665,18 @@ struct App
     bool codeChanged() const { return built() && !sourceCommit.empty() && builtCommit != sourceCommit; }
 
     bool europe() const { return cfg.discRelease == "europe"; }
+    // The language the European disc starts in: the one chosen here, else the game's own setting (sc3.ini, its F2
+    // window), else the system's.
+    std::string gameLanguage() const
+    {
+        if (!cfg.gameLanguage.empty())
+            return cfg.gameLanguage;
+        for (const char *code : {"en", "fr", "de", "es", "it"})
+            if (gameIniLanguage == code)
+                return gameIniLanguage;
+        return plat::systemGameLanguage();
+    }
+    void readGameIni() { gameIniLanguage = iniValue(plat::str(plat::path(p.user) / L"sc3.ini"), "language"); }
     bool korea() const { return cfg.discRelease == "korea"; }
     bool arcade() const { return cfg.discRelease == "arcade"; }
     std::string elf() const
@@ -922,8 +936,8 @@ struct App
     // The game on BozoEngine: its ELF and disc image beside it (the packs too, found beside the ELF).
     bool startGame(std::string &error)
     {
-        const std::string language = cfg.gameLanguage.empty() ? plat::systemGameLanguage() : cfg.gameLanguage;
-        plat::setEnv("SC3_LANGUAGE", europe() ? language : std::string());
+        plat::setEnv("SC3_LANGUAGE", europe() ? cfg.gameLanguage : std::string());
+        plat::setEnv("SC3_LANGUAGE_DEFAULT", europe() && cfg.gameLanguage.empty() ? plat::systemGameLanguage() : std::string());
         return game.start(p.gameExe, {"--elf", elf(), "--iso", p.iso}, p.game, false, error);
     }
 
@@ -933,6 +947,7 @@ struct App
             return;
         gameRunning = false;
         gameExit = game.exitCode();
+        readGameIni();
         uint64_t newest = 0;
         for (const auto &f : plat::listFiles(p.crashes, ".txt"))
             if (!crashesBefore.count(f.first) && f.second >= newest)
@@ -1462,7 +1477,7 @@ static void drawSettings(App &app, float inner)
         ui::text(L("Game language", "Langue du jeu"), 17, ui::color::inkFaint);
         static const char *const codes[] = {"en", "fr", "de", "es", "it"};
         static const char *const names[] = {"English##game", "Français##game", "Deutsch##game", "Español##game", "Italiano##game"};
-        const std::string current = app.cfg.gameLanguage.empty() ? plat::systemGameLanguage() : app.cfg.gameLanguage;
+        const std::string current = app.gameLanguage();
         for (int i = 0; i < 5; ++i)
         {
             if (i)
