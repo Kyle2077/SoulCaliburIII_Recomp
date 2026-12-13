@@ -2,6 +2,7 @@
 // RECOMP_NOTES "Native 2D"), drawn through the native ordering table (sc3_ot.h). Textures from the 2D pack by file key.
 #include "sc3_draw.h"
 #include "sc3_state.h"
+#include "sc3_wipe.h"
 #include "sc3_texture_dump.h"
 
 #include "bozo/render/mesh_pack.h"
@@ -115,6 +116,7 @@ namespace sc3
 
         struct State
         {
+            WipeBand<GsVertex> wipe;
             bool ready = false;
             uint8_t *rdram = nullptr, *scratchpad = nullptr;
             packs::MeshPack pack;
@@ -1951,14 +1953,21 @@ namespace sc3
             const bool drawn = (xyz[1][3] & 0x8000u) == 0u;
             if (drawn)
             {
-                GsVertex ends[2];
+                GsVertex ends[4];
                 for (int i = 0; i < 2; ++i)
                     ends[i] = packedVertex(rgba[i], xyz[i]);
-                drawKeyed(key, flatMaterial(GS_PRIM_LINE, 0x2C9u, alpha), ends, 2u);
+                drawKeyed(key, flatMaterial(GS_PRIM_LINE, 0x2C9u, alpha), ends, s.wipe.append(ends, alpha));
+            }
+            else
+            {
+                s.wipe = {};
             }
             const Linked linked = insert2d(key, ctx->f[12]);
             if (linked != Linked::Yes && drawn)
+            {
+                s.wipe = {};
                 discard(key);
+            }
             if (linked == Linked::NotHere)
             {
                 ++stats.toGs;
@@ -4437,6 +4446,7 @@ namespace sc3
                             s.movies, s.movieDests, s.moviePages);
         if (!a.loading())
             return;
+        s.wipe = {};
         s.effectSlot.reset();
         for (auto &[block, copy] : s.pageCopies)
             if (copy.resolved)
@@ -4510,6 +4520,7 @@ namespace sc3
 
     void twoD::frameDone()
     {
+        g_state.wipe = {};
         if (g_state.ready)
             report();
     }
