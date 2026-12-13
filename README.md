@@ -213,30 +213,41 @@ make one); a card screen still up after 1200 frames (a damaged save waiting for 
 Game tab (F2, applies at the next launch, kept in `sc3.ini` as `modern_start`) or set `SC3_MODERN_START=1`, which wins
 over `sc3.ini` (`SC3_MODERN_START=0` keeps it off).
 
-**Input Assist** (F2 → Cheats, off by default) widens the timing of selected moves for both human players.
-It is available in window builds of the US 1.01 disc (SLUS-21216) with the standard externals list.
-The choice takes effect immediately and is saved in `input_assist.ini` in the user folder. The headless
-runner and computer-controlled fighters keep the original timings.
+### Input Assist for Just Frame moves
 
-Count game frames from the preceding press, with that press at frame 0. Directions use the numeric keypad
-with the fighter facing right (6 forward, 4 back, 2 down). A, B, K and G are the game's attack and guard buttons.
+**Input Assist** widens the input windows for selected **Just Frame (JF)** moves and makes follow-ups
+easier to time on a controller. Turn it on under **F2 → Cheats → Input Assist**. It's off by default,
+takes effect immediately, and remembers your choice. It applies to both human players and leaves CPU inputs unchanged.
 
-| Fighter | Move | With Input Assist |
-|---|---|---|
-| Mitsurugi | A+B, B | Press B at 30–50 for the third hit. An early B takes priority over the alternate second strike. |
-| Mitsurugi | B → A | Precise at 1–7, including A while still holding B. The attack throw still needs the right hit and distance. |
-| Mitsurugi | 6B → 2 | Precise at 1–8. |
-| Mitsurugi | 214A, A A A | Repeated A presses during Half Moon Death count toward the follow-ups. Holding A does not repeat it. |
-| Taki | 66B:A | Normal at 3–12 and 18–19, precise at 13–17. |
-| Siegfried | B → 4 | Precise at 1–6, normal at 7–8. Simultaneous 4B is unchanged. |
-| Siegfried | A:A | Normal at 2–4, precise at 5–17. Release A and press it again. |
-| Siegfried | agA | Cancel standing A with G, then press A again. Both gaps must be 1–16. Both at 1–12 give the precise version. |
+Count the previous button press as frame 0. For example, to get Siegfried's Just Frame `A:A`, tap A,
+release it, then press A again 5–17 frames after the first press. A colon (`:`) marks a Just Frame input.
+A, B, K and G are the in-game attack and guard buttons. Directions use numpad notation
+with the character facing right (`6` forward, `4` back, `2` down).
 
-After a successful A cancel, a fresh standing A within that window can become agA even after recovery.
-Wait more than 16 frames after G for a separate A. Simultaneous A+G keeps its throw.
+| Character | Move | With Input Assist |
+| --- | --- | --- |
+| Mitsurugi | `A+B:B` | Press B on frames 30–50 to get the third hit (Just Frame). An early B takes priority over the alternate second strike. |
+| Mitsurugi | `b:A` | Just Frame on frames 1–7. You can press A while holding B. The usual hit and range requirements for the attack throw still apply. |
+| Mitsurugi | `6B:2` | Tap down on frames 1–8 for the Just Frame version. |
+| Mitsurugi | `214A, A A A` | Keep tapping A during Half Moon Death to get the follow-ups. Holding A won't repeat the input. |
+| Taki | `66B:A` | Just Frame on frames 13–17. Normal follow-up on frames 3–12 or 18–19. |
+| Siegfried | `B → 4` | Just Frame on frames 1–6. Normal on frames 7–8. Simultaneous `4B` is unchanged. |
+| Siegfried | `A:A` | Just Frame on frames 5–17. Normal on frames 2–4. Release A between presses. |
+| Siegfried | `agA` | Count A → G and G → A separately. Both gaps must be 1–16 frames. You get the Just Frame version if both are 1–12 frames and the normal version if either is 13–16. |
 
-**Battle cheats** (all off by default, never saved): the Cheats tab (F2) switches them while playing, and the variables below
-turn them on at launch (`sc3-headless` too). **The computer's fighters do nothing** (`SC3_NO_AI=1`): a fighter the
+**Siegfried's `agA`** can still come out after you've recovered from cancelling A with G. If you want a
+separate standing A, wait more than 16 frames after G. Pressing A and G together still gives you a throw.
+
+Input Assist is available in builds with window support for the US 1.01 disc (`SLUS-21216`) using the
+standard externals list. Your choice is saved in `input_assist.ini` in the user folder. The headless
+runner keeps the original timings.
+
+### Battle cheats
+
+These are off by default and reset at launch. Use the Cheats tab (F2) to switch them while playing, or set
+the variables below to enable them at launch (also in `sc3-headless`).
+
+**The computer's fighters do nothing** (`SC3_NO_AI=1`): a fighter the
 computer plays has its pad held released, so it stands without attacking or guarding. **Infinite health** and **One-hit
 KO** are by side of the fight, 1P and 2P (`SC3_INFINITE_HEALTH` and `SC3_ONE_HIT_KO`: `1`, `2` or `12`, any other
 value but `0` both): infinite health fills the bar again after each hit (a blow that empties it at once still ends the
