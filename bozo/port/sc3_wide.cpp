@@ -2911,7 +2911,7 @@ namespace sc3::draw::wide
         bool g_fontsIconsOnly = false;
         void fontsReleve(const GsMaterial &gs, const GsVertex *vertices, uint32_t count, bool replaced)
         {
-            if (!gs.texture || gs.prim.type != GS_PRIM_SPRITE || count < 2u || (count & 1u) != 0u)
+            if (!twoD::dump2d() || !gs.texture || gs.prim.type != GS_PRIM_SPRITE || count < 2u || (count & 1u) != 0u)
                 return;
             const uint64_t key = gs.texture->key;
             const bool big = (key >> 32) == 0x001340efull, help = (key >> 32) == 0x000020dfull;
