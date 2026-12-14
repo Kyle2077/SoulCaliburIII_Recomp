@@ -162,6 +162,12 @@ RecompLauncher, SC3 Launcher starts a ready game straight away and leaves update
 A controller is used when one is connected, otherwise the keyboard; both are rebound in the settings window and kept
 in `input.ini`.
 
+**Controller prompts** use the game's original icons by default. Under **F2 → Game → Buttons on screen**,
+choose PlayStation, Xbox or Nintendo Switch for HD icons. Auto follows player one's assigned controller and
+falls back to PlayStation if its type is unknown. **Coloured buttons** fills the PlayStation and Xbox face
+buttons with their colours. These settings only change the artwork. They are saved in `sc3.ini` as `buttons`
+and `buttons_filled`.
+
 Any button during the start-up logos cuts them short: the game goes on to the intro film, with a "Loading..." line
 (in French with the console's French) while it finishes loading.
 
@@ -349,7 +355,7 @@ mid-run.
 | `SC3_TEXTURE_EXPORT=1` | With `SC3_TEXTURE_DUMP`: every texture of the packs written at start, without playing (the 3D pack's in `3d/`, the 2D pack's pages in `2d/`) |
 | `SC3_SYMBOL_MAP`, `SC3_ISO` | The symbol map, the disc image |
 | `SC3_LANGUAGE=en\|fr\|de\|es\|it` | The European disc's language (the console setting it reads). Set, it wins over the Game tab's "Language" (F2, kept in `sc3.ini`, at the next launch): SC3 Launcher sets it to the language chosen in its settings. Unset, the Game tab's, else `SC3_LANGUAGE_DEFAULT` (SC3 Launcher sets it to the system's language), else English |
-| `SC3_BUTTONS=auto\|playstation\|xbox\|switch\|game` | (Also the Game tab's "Buttons on screen", F2, kept in `sc3.ini`.) The controller's buttons on screen, in HD: the first controller's kind (`auto`, the default; PlayStation's when it is none of the three), one of the three, or the game's own (`game`) |
+| `SC3_BUTTONS=game\|auto\|playstation\|xbox\|switch` | Overrides the Game tab's "Buttons on screen" at launch. `game` keeps the original icons (default). `auto` follows player one's controller. |
 | `SC3_NO_MOVIES=1` | Skip the one-shot movies (menu preview loops still play) |
 | `SC3_NO_DEFLICKER=1` | The anti-flicker filter off (overrides `sc3.ini`'s `deflicker`) |
 | `SC3_MIPMAPS=0` | Textures at level 0 only (overrides `sc3.ini`'s `mipmaps`; by default stage materials use the game's own mip levels) |
