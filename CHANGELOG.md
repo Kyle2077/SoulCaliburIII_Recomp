@@ -5,23 +5,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
 ### Added
-- USA disc, Cheats tab (F2): **Input Assist** (#114, by Kyle2077), off by default: wider input windows for some of
-  Mitsurugi's, Taki's and Siegfried's Just Frame moves and follow-ups (the README has the table), for the pads'
-  fighters only, the computer's left alone. Kept in `sc3.ini` as `input_assist`; `SC3_INPUT_ASSIST=1` overrides it,
-  in `sc3-headless` too. The other discs have no such row and keep the game's own timings. Its two hooks shift a USA
-  fight's timing by a few microseconds even with the row off (the moves are unchanged); `sc3_build.py
-  --no-input-assist` builds without them.
-- Game tab (F2): **Interface**, Standard or **Modern (alpha)**, by RogerBytes (#110). Modern is an alpha, still being
-  tested: please do not report its bugs yet. With the game's 16:9 setting it draws the menus, the HUD and the buttons
-  at their own shape and placed for 16:9, with the port's retouches: help bands all alike, the Chronicles' screens, the
-  title screen's band, the move list, the mode menu. Kept in `sc3.ini` as `interface`; `SC3_INTERFACE=modern`
-  overrides it. Standard is the game as 0.4.2 draws it, and **2D at its own proportions** (`wide_2d`) keeps its meaning
-  there: nothing changes for a player who does not choose Modern.
-- Game tab (F2), with the Modern interface: **Modern fonts (alpha)**, the menus', the help's and the fights' letters
-  drawn with EB Garamond, BIZ UDPMincho and Della Respira (SIL Open Font License, the licences in
-  `bozo/port/third_party/fonts/`), and the round markers as circles. Kept in `sc3.ini` as `ttf_fonts`;
-  `SC3_TTF_FONTS=1` overrides it.
+- **Memory cards** (#111, RogerBytes). Press F2 to import saves from an 8 MB PCSX2 card image or a dump of a
+  physical PS2 card. Confirming an import closes the game and backs up any saves it replaces. Restart to play
+  with the imported saves. You can also export either card to a new or existing `.ps2` image.
+- **HD controller prompts** (#96, RogerBytes). Under F2 → Game → Buttons on screen, pick PlayStation, Xbox or
+  Nintendo Switch, or let Auto follow player one's controller. Original icons remain the default. The Coloured
+  buttons option fills the PlayStation and Xbox face buttons.
+- **Modern interface and fonts (alpha)** (#110, RogerBytes). Choose Modern under F2 → Game → Interface for
+  widescreen menu and HUD layouts. Modern fonts are optional and unavailable on the Korean disc. Standard
+  remains the default and keeps your existing 2D settings.
+- **Input Assist** (#114, Kyle2077). On the US disc, F2 → Cheats can extend the timing windows for some of
+  Mitsurugi's, Taki's and Siegfried's moves. It is off by default and only affects human players.
+
+### Changed
+- Updated BozoEngine from 0.7.58 to 0.7.64. This adds an unlimited frame rate option, reduces stutter at high
+  render scales and improves full-screen presentation on Windows HDR desktops.
+
+### Known limits
+- The US build includes two Input Assist hooks that can slightly shift frame timing even when the option
+  is off. For comparisons that require the old timing, build with `sc3_build.py --no-input-assist`.
+- Modern is still in testing. Use Standard if you see layout problems.
 
 ## [0.4.2] - 2026-12-13
 

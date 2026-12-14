@@ -64,7 +64,7 @@ What has been run, on Linux unless said:
 | The European disc (SCES-53312) | In a window: the PAL50 / PAL60 choice, 50 and 60 game frames a second; logos, the opening movie, title, Mode Select; a Tales of Souls fight to Game Over and its save (PAL60); Practice, Free Training and attacks, booted with that card in (PAL50; the load itself not watched); French and German menus. 0 device registers touched |
 | The Korean disc (SCKA-20059) | In a window at 60 game frames a second: logos, the opening movie (1051 pictures at 30.00/s), title, Mode Select and the menus in Korean; a Tales of Souls story, its fight to Game Over and its save; booted again with that card, the save loaded and the route (Practice, Free Training, attacks, pause). 0 device registers touched |
 | The Arcade Edition fan mod v1.20 | The route, 11700 frames headless: no fault, 0 mesh parts lost, 0 2D pages dropped (the USA disc's one lost icon draw), 0 device registers touched; in a window, its character select (an extra roster slot the USA disc does not have) and Free Training. Its own moves and characters have not been checked one by one |
-| Memory cards | BozoEngine's libmc on host card folders (`mc0/`, `mc1/`); a save and reload has not been checked on this build |
+| Memory cards | Imported a US save from a [PCSX2 card](#transfer-saves-with-pcsx2), exported it and imported it on the second card. Verified both backups and loaded the transferred save in a fresh process |
 
 How each layer of the game is answered:
 
@@ -152,7 +152,7 @@ RecompLauncher, SC3 Launcher starts a ready game straight away and leaves update
 
 | Key | |
 |---|---|
-| F2 | Settings: controls, video, the game's picture options, cheats, save states |
+| F2 | Settings: controls, video, the game's picture options, cheats, save states, memory cards |
 | F3 | Frame rate overlay |
 | F5 | Save state in the current slot |
 | F6, Shift+F6 | Next, previous slot (0-9) |
@@ -284,6 +284,23 @@ opponent out. With both sides on (`12`), the first side whose round would end wi
 
 It holds the memory cards (`mc0/`, `mc1/`), the save states (`states/`), `input.ini`, `video.ini`, `sc3.ini` and the logs. It is the same folder, with the same
 card layout, as the PS2Recomp build's.
+
+### Transfer saves with PCSX2
+
+Close PCSX2 before opening its card in SC3. Use an 8 MB `.ps2` card image, usually `Mcd001.ps2` in
+PCSX2's `memcards` folder. You can also use an image dumped from a physical 8 MB PS2 card, with or without
+error correction data. Use a save from the same disc region as your build.
+
+Press **F2 → Memory cards** and choose the card you want to use.
+
+- **Import...** opens a card image and lists its saves. Check the selection and any replacements before
+  confirming. The game closes to import the saves. Restart it to load them. If you replace an existing save,
+  the previous copy goes into a dated backup folder beside the card, such as `mc0.backup-<date>`.
+- **Export...** writes the selected card's saves to a new or existing image. Wait until the game finishes
+  saving before exporting. SC3 keeps unrelated saves in the destination, replaces saves with the same name
+  and backs up the old image as `<filename>.bak`.
+
+These transfers use in-game saves. Save states made with F5 are separate.
 
 ## Build (developers)
 
