@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Added
+- USA disc, Cheats tab (F2): **Input Assist** (#114, by Kyle2077), off by default: wider input windows for some of
+  Mitsurugi's, Taki's and Siegfried's Just Frame moves and follow-ups (the README has the table), for the pads'
+  fighters only, the computer's left alone. Kept in `sc3.ini` as `input_assist`; `SC3_INPUT_ASSIST=1` overrides it,
+  in `sc3-headless` too. The other discs have no such row and keep the game's own timings. Its two hooks shift a USA
+  fight's timing by a few microseconds even with the row off (the moves are unchanged); `sc3_build.py
+  --no-input-assist` builds without them.
+
 ## [0.4.2] - 2026-12-13
 
 ### Added

@@ -217,7 +217,9 @@ over `sc3.ini` (`SC3_MODERN_START=0` keeps it off).
 
 **Input Assist** widens the input windows for selected **Just Frame (JF)** moves and makes follow-ups
 easier to time on a controller. Turn it on under **F2 → Cheats → Input Assist**. It's off by default,
-takes effect immediately, and remembers your choice. It applies to both human players and leaves CPU inputs unchanged.
+takes effect immediately, and is kept in `sc3.ini` as `input_assist`; `SC3_INPUT_ASSIST=1` turns it on at launch and
+wins over `sc3.ini` (`SC3_INPUT_ASSIST=0` keeps it off). It applies to both human players and leaves CPU inputs
+unchanged. The row is there in a game built from the US 1.01 disc only (below the table).
 
 Count the previous button press as frame 0. For example, to get Siegfried's Just Frame `A:A`, tap A,
 release it, then press A again 5–17 frames after the first press. A colon (`:`) marks a Just Frame input.
@@ -227,7 +229,7 @@ with the character facing right (`6` forward, `4` back, `2` down).
 | Character | Move | With Input Assist |
 | --- | --- | --- |
 | Mitsurugi | `A+B:B` | Press B on frames 30–50 to get the third hit (Just Frame). An early B takes priority over the alternate second strike. |
-| Mitsurugi | `b:A` | Just Frame on frames 1–7. You can press A while holding B. The usual hit and range requirements for the attack throw still apply. |
+| Mitsurugi | `b:A` | Just Frame on frames 1–7. You can press A while holding B. The usual hit and range requirements for the attack throw still apply. A pressed one frame after B now gives this move, not `A+B`: press both on the same frame for `A+B`. |
 | Mitsurugi | `6B:2` | Tap down on frames 1–8 for the Just Frame version. |
 | Mitsurugi | `214A, A A A` | Keep tapping A during Half Moon Death to get the follow-ups. Holding A won't repeat the input. |
 | Taki | `66B:A` | Just Frame on frames 13–17. Normal follow-up on frames 3–12 or 18–19. |
@@ -238,9 +240,21 @@ with the character facing right (`6` forward, `4` back, `2` down).
 **Siegfried's `agA`** can still come out after you've recovered from cancelling A with G. If you want a
 separate standing A, wait more than 16 frames after G. Pressing A and G together still gives you a throw.
 
-Input Assist is available in builds with window support for the US 1.01 disc (`SLUS-21216`) using the
-standard externals list. Your choice is saved in `input_assist.ini` in the user folder. The headless
-runner keeps the original timings.
+Input Assist is in builds of the US 1.01 disc (`SLUS-21216`) only, `sc3-headless` included (`SC3_INPUT_ASSIST=1`).
+The European and Korean discs, the Arcade Edition and R-AE have no Input Assist row and keep the game's own timings
+whatever `sc3.ini` or `SC3_INPUT_ASSIST` say, as does a build generated with an externals list of your own
+(`SC3_EXTERNALS`).
+
+To have it, two of the game's functions go through the port on each call. With the row off the moves stay the game's
+own, input for input, but a fight takes about 1 % more CPU time and its timing shifts by a few microseconds, so a
+recorded run no longer matches one of a build without Input Assist sample for sample. For a USA build without it (no
+row, the two functions left as generated code):
+
+```sh
+python3 scripts/sc3_build.py --disc "/path/to/Soulcalibur III (USA).iso" --out ~/sc3-build --no-input-assist
+```
+
+(`-DSC3_INPUT_ASSIST=OFF` when you run CMake yourself.)
 
 ### Battle cheats
 
@@ -349,6 +363,8 @@ mid-run.
 | `SC3_ONE_HIT_KO=1\|2\|12` | (Also the Cheats tab.) That side's health held at 1 of 240: the first hit it takes ends the round |
 | `SC3_SEND_BACK=1\|2\|12` | (Also the Cheats tab.) That side sends back what would end its round: its ring out is counted as the opponent's, a hit it takes knocks the opponent out; with `12`, the first side whose round would end wins it |
 | `SC3_CHEATS_LOG=1` | Each fighter's health, as each frame end finds it, in the log whenever it changes in a fight (`[sc3:cheats]`) |
+| `SC3_INPUT_ASSIST=1` | USA builds: Input Assist on at launch (also the Cheats tab, F2; overrides `sc3.ini`'s `input_assist`) |
+| `SC3_ASSIST_LOG=1` | USA builds: each action a fighter starts and each of the game's input tests Input Assist answered in its place, in the log (`[sc3:assist]`) |
 | `SC3_WIDE_START=0` | The game starts in its 4:3 setting until a save is loaded (overrides `sc3.ini`'s `wide_start`; by default the console is set to 16:9) |
 | `SC3_WIDE_2D=0..1` | (Also the Game tab's "2D at its own proportions", F2, kept in `sc3.ini`.) In the game's 16:9 setting, the 2D (menus, the fight's bars, help lines) brought back towards its own proportions, screen by screen: `0` left stretched (default), `1` its 4:3 shape; full-screen pictures stay stretched. Nothing in 4:3 |
 | `SC3_WIDE_ZOOM=1..1.333` | (Also the Game tab's "Fight zoom", F2, on: 1.1, kept in `sc3.ini`.) In the game's 16:9 setting, the camera framed closer in a fight once the bars are on (eased in over half a second): `1` none (default). Nothing in 4:3 |
