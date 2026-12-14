@@ -2,10 +2,10 @@
 (runtime.registerFunction(addr::Name, ...), or each element of an addr:: array a loop registers), whatever environment
 toggle guards it, and every store the store patch tells apart (a "// bozo:store addr::Name" line next to it).
 
-    python scripts/sc3_overrides_list.py <port folder> <out.txt> [--column ntsc|pal|kor] [--literals]
+    python scripts/sc3_overrides_list.py <port folder> <out.txt> [--column ntsc|pal|kor] [--literals [source.cpp]]
 
---literals also lists registrations at a plain address (registerFunction(0x5B2000u, ...)): a mod's code outside the
-disc's (bozo/port/sc3_rae.cpp, R-AE builds only). Without it they are left out.
+--literals includes plain addresses (registerFunction(0x5B2000u, ...)) from the given source file only.
+With no filename it retains the R-AE build's sc3_rae.cpp. Other releases omit these registrations.
 
 The names are bozo/port/sc3_addresses.txt's, in the column of the disc the build is for.
 
@@ -31,7 +31,7 @@ def main():
     ap.add_argument('folder', type=Path)
     ap.add_argument('out', type=Path)
     ap.add_argument('--column', choices=sc3_region_map.Addresses.COLUMNS, default='ntsc')
-    ap.add_argument('--literals', action='store_true')
+    ap.add_argument('--literals', nargs='?', const='sc3_rae.cpp', metavar='SOURCE')
     args = ap.parse_args()
     folder, out = args.folder, args.out
     values = sc3_region_map.Addresses(folder / 'sc3_addresses.txt').values(args.column)
@@ -57,7 +57,7 @@ def main():
                 if a is not None:
                     overrides.setdefault(a, f'{f.name}: {expr}')
             elif re.fullmatch(r'0x[0-9A-Fa-f]+u?', expr):
-                if args.literals:
+                if f.name == args.literals:
                     overrides.setdefault(int(expr.rstrip('uU'), 16), f'{f.name}: {expr}')
             else:
                 errors.append(f'{f.name}: registerFunction({expr}): not an addr:: name')

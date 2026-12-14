@@ -16,6 +16,10 @@ namespace sc3::settings
     {
         namespace ui = bozo::app::ui;
 
+#ifdef SC3_INPUT_ASSIST
+        std::string g_assistStatus;
+#endif
+
         std::string atLaunch(std::string text, const char *variable)
         {
             const char *value = std::getenv(variable);
@@ -44,6 +48,22 @@ namespace sc3::settings
 
         void draw()
         {
+#ifdef SC3_INPUT_ASSIST
+            bool assist = options::inputAssist();
+            if (ui::toggleRow("Input Assist",
+                              atLaunch("Wider input windows for some of Mitsurugi's, Taki's and Siegfried's Just Frame moves and "
+                                       "follow-ups, for the pads' fighters, not the computer's (applies at once, kept in sc3.ini).",
+                                       "SC3_INPUT_ASSIST")
+                                  .c_str(),
+                              &assist))
+            {
+                options::setInputAssist(assist);
+                g_assistStatus = saveInputAssist(assist);
+            }
+            if (!g_assistStatus.empty())
+                ImGui::TextDisabled("%s", g_assistStatus.c_str());
+            ui::heading("Battle cheats");
+#endif
             const bool fight = cheats::health(0) >= 0.0f;
             ImGui::PushTextWrapPos(0.0f);
             ImGui::TextDisabled(fight ? "In a fight scene (the attract mode's too): changes apply at once." : "They act in a fight scene. Not saved: off at each launch "

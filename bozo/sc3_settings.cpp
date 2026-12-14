@@ -36,6 +36,7 @@ namespace sc3::settings
             std::string language;
             bool quickSaves = false;
             bool moviePack = true;
+            bool inputAssist = false;
         };
         Saved g_saved;
         std::string g_status;
@@ -54,6 +55,7 @@ namespace sc3::settings
         constexpr const char *kQuickSaves = "SC3_QUICK_SAVES";
         constexpr bool kRae = std::string_view(region::kSerial).find("RAE") != std::string_view::npos;
         constexpr const char *kMoviePack = "SC3_MOVIE_PACK";
+        constexpr const char *kInputAssist = "SC3_INPUT_ASSIST";
 
         std::filesystem::path configPath()
         {
@@ -131,6 +133,8 @@ namespace sc3::settings
                     parseOnOff(value, g_saved.quickSaves);
                 else if (name == "movie_pack")
                     parseOnOff(value, g_saved.moviePack);
+                else if (name == "input_assist")
+                    parseOnOff(value, g_saved.inputAssist);
             }
         }
 
@@ -157,6 +161,8 @@ namespace sc3::settings
                     "# quick_saves, R-AE only (SC3_QUICK_SAVES overrides it): on (the memory card's messages that only tell not shown,\n"
                     "# not waited on, silent) or off (the game's own).\n"
                     "# movie_pack: on (the HD movies of movie_pack/, when there are some) or off (the disc's).\n"
+                    "# input_assist, the USA disc only (the Cheats tab writes it, SC3_INPUT_ASSIST overrides it): on (wider input\n"
+                    "# windows for some of Mitsurugi's, Taki's and Siegfried's moves) or off (the game's own).\n"
                     "\n[sc3]\n"
                  << "deflicker = " << (g_saved.deflicker ? "on" : "off") << "\n"
                  << "mipmaps = " << (g_saved.mipmaps ? "on" : "off") << "\n"
@@ -169,15 +175,18 @@ namespace sc3::settings
                  << "movie_volume = " << g_saved.movieVolume << "\n"
                  << "language = " << g_saved.language << "\n"
                  << "quick_saves = " << (g_saved.quickSaves ? "on" : "off") << "\n"
-                 << "movie_pack = " << (g_saved.moviePack ? "on" : "off") << "\n";
+                 << "movie_pack = " << (g_saved.moviePack ? "on" : "off") << "\n"
+                 << "input_assist = " << (g_saved.inputAssist ? "on" : "off") << "\n";
             return static_cast<bool>(file);
         }
 
-        void saved()
+        std::string saveStatus()
         {
             const std::string path = configPath().string();
-            g_status = save() ? "saved to " + path : "could not write " + path;
+            return save() ? "saved to " + path : "could not write " + path;
         }
+
+        void saved() { g_status = saveStatus(); }
 
         std::string atLaunch(std::string text, const char *variable, const char *value)
         {
@@ -331,6 +340,14 @@ namespace sc3::settings
             options::setQuickSaves(g_saved.quickSaves);
         if (!environment(kMoviePack))
             options::setMoviePack(g_saved.moviePack);
+        if (!environment(kInputAssist))
+            options::setInputAssist(g_saved.inputAssist);
         bozo::app::ui::registerTab("Game", &draw);
+    }
+
+    std::string saveInputAssist(bool on)
+    {
+        g_saved.inputAssist = on;
+        return saveStatus();
     }
 }

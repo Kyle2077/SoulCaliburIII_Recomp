@@ -3,6 +3,9 @@
 #include "sc3_meshes.h"
 #include "sc3_state.h"
 #include "sc3_textures.h"
+#ifdef SC3_INPUT_ASSIST
+#include "sc3_input_assist.h"
+#endif
 
 namespace sc3
 {
@@ -28,6 +31,9 @@ namespace sc3
         a.end();
         if (!a.loading())
             return;
+#ifdef SC3_INPUT_ASSIST
+        assist::generation.fetch_add(1, std::memory_order_relaxed);
+#endif
         clock::stateLoaded();
         ot::stateLoaded();
         movies::stateLoaded();
