@@ -1,12 +1,4 @@
-// The controller's buttons in HD, as the player's controller has them: the game's button page (128 x 64: Start, Select,
-// square, triangle, cross, circle; R1, R2, L1, L2, R3, L3; the sticks, the d-pad) drawn from a page four times larger
-// with the same cells (and the d-pads the game writes with its font: dpads()), made from Kenney's Input Prompts (www.kenney.nl, CC0; scripts/sc3_buttons.py, bozo/buttons/),
-// built into the program (sc3_buttons_art.cpp, written by scripts/sc3_buttons_embed.py). Each button at the same place on the controller as the
-// PlayStation's: Xbox's A where the cross is, the Switch's B.
-//
-// Chosen in the settings window's Game tab (F2, kept in sc3.ini) or by SC3_BUTTONS: auto (the default: the first
-// controller's kind, looked at again every second; PlayStation's when it is none of the three or there is none),
-// playstation, xbox, switch, or game (the game's own page, the texture pack's copy with it).
+#include "sc3_buttons.h"
 #include "sc3_wide.h"
 #include <cmath>
 
@@ -14,7 +6,6 @@
 #include "bozo/render/texture.h"
 
 #include <atomic>
-#include <chrono>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -34,7 +25,7 @@ namespace sc3::buttons
     {
         using TexturePtr = std::shared_ptr<const bozo::render::Texture>;
 
-        std::atomic<Kind (*)()> g_detect{nullptr};
+        std::atomic<Kind> g_controller{Kind::PlayStation};
         std::mutex g_mutex;
         TexturePtr g_pages[3], g_filledPages[2], g_dpads[3];
         bool g_tried[3] = {}, g_filledTried[2] = {}, g_dpadsTried[3] = {};
@@ -46,17 +37,7 @@ namespace sc3::buttons
             if (const char *env = std::getenv("SC3_BUTTONS"))
                 for (const char *c = env; *c; ++c)
                     text += static_cast<char>(std::tolower(static_cast<unsigned char>(*c)));
-            if (text.empty() || text == "auto")
-                return Choice::Auto;
-            if (text == "game" || text == "off" || text == "0")
-                return Choice::Game;
-            if (text == "xbox")
-                return Choice::Xbox;
-            if (text == "switch" || text == "nintendo")
-                return Choice::Switch;
-            if (text != "playstation" && text != "ps")
-                std::fprintf(stderr, "[sc3:buttons] SC3_BUTTONS=%s not known (auto, playstation, xbox, switch, game): PlayStation's\n", text.c_str());
-            return Choice::PlayStation;
+            return parse(text);
         }
         std::atomic<Choice> g_choice{fromEnvironment()};
 
@@ -77,36 +58,17 @@ namespace sc3::buttons
             return page;
         }
 
-        // The kind to draw now (Choice::Game: none). Under g_mutex.
         bool kindNow(Kind &kind)
         {
-            const Choice how = g_choice.load(std::memory_order_relaxed);
+            const Choice how = choice();
             if (how == Choice::Game)
                 return false;
-            kind = how == Choice::Xbox ? Kind::Xbox : how == Choice::Switch ? Kind::Switch : Kind::PlayStation;
-            if (how == Choice::Auto)
-            {
-                using Clock = std::chrono::steady_clock;
-                static Kind seen = Kind::PlayStation;
-                static bool looked = false;
-                static Clock::time_point lastLook;
-                const Clock::time_point now = Clock::now();
-                if (Kind (*detect)() = g_detect.load(); detect && (!looked || now - lastLook >= std::chrono::seconds(1)))
-                {
-                    const Kind found = detect();
-                    if (found != seen || !looked)
-                        std::fprintf(stderr, "[sc3:buttons] %s buttons\n", found == Kind::Xbox ? "Xbox" : found == Kind::Switch ? "Switch" : "PlayStation");
-                    seen = found;
-                    looked = true;
-                    lastLook = now;
-                }
-                kind = seen;
-            }
+            kind = resolve(how, g_controller.load(std::memory_order_relaxed));
             return true;
         }
     }
 
-    void setDetector(Kind (*detect)()) { g_detect.store(detect); }
+    void setController(Kind kind) { g_controller.store(kind, std::memory_order_relaxed); }
 
     Choice choice() { return g_choice.load(std::memory_order_relaxed); }
     bool filled() { return g_filled.load(std::memory_order_relaxed); }

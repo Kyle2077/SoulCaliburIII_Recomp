@@ -10,6 +10,7 @@
 // The user folder is SoulCaliburIII_Recomp (PS2X_USER_DIR overrides it): input.ini, video.ini, sc3.ini (the settings'
 // Game tab, bozo/sc3_settings.h), the memory cards (mc0, mc1) and the logs.
 #include "sc3_main.h"
+#include "sc3_buttons.h"
 #include "sc3_settings.h"
 
 #include "bozo/app/app.h"
@@ -23,7 +24,9 @@
 #include "bozo/ee/dispatcher.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <mutex>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -164,32 +167,28 @@ namespace
     }
 }
 
-#include <SDL3/SDL.h>
-
 namespace
 {
-    // SC3_BUTTONS=auto: the first controller's kind, as SDL names it (sc3_buttons.cpp).
-    sc3::buttons::Kind padKind()
+    void updateController()
     {
-        int count = 0;
-        SDL_JoystickID *pads = SDL_GetGamepads(&count);
-        SDL_GamepadType type = SDL_GAMEPAD_TYPE_UNKNOWN;
-        if (pads && count > 0)
-            type = SDL_GetGamepadTypeForID(pads[0]);
-        SDL_free(pads);
-        switch (type)
+        if (sc3::buttons::choice() != sc3::buttons::Choice::Auto)
+            return;
+        using Clock = std::chrono::steady_clock;
+        static Clock::time_point next;
+        const auto now = Clock::now();
+        if (now < next)
+            return;
+        next = now + std::chrono::seconds(1);
+        namespace input = bozo::app::input;
+        int chosen;
         {
-        case SDL_GAMEPAD_TYPE_XBOX360:
-        case SDL_GAMEPAD_TYPE_XBOXONE:
-            return sc3::buttons::Kind::Xbox;
-        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
-        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
-        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
-        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
-            return sc3::buttons::Kind::Switch;
-        default:
-            return sc3::buttons::Kind::PlayStation;
+            std::lock_guard lock(input::configMutex());
+            chosen = input::config().players[0].gamepad;
         }
+        using bozo::app::PadStyle;
+        using sc3::buttons::Kind;
+        const auto style = input::padStyle(0, chosen);
+        sc3::buttons::setController(style == PadStyle::Xbox ? Kind::Xbox : style == PadStyle::Switch ? Kind::Switch : Kind::PlayStation);
     }
 }
 
@@ -342,7 +341,6 @@ int main(int argc, char **argv)
         sc3::loading::setWaitText(std::move(wait), width, height);
     }
 
-    sc3::buttons::setDetector(padKind);
     if (opt.iso.empty())
         opt.iso = sc3::findDiscImage(opt.elf);
     if (opt.iso.empty())
@@ -417,6 +415,7 @@ int main(int argc, char **argv)
     game.saveState = [&](int slot) { host.requestSave(bozo::app::stateSlotPath(slot)); };
     game.loadState = [&](int slot) { host.requestLoad(bozo::app::stateSlotPath(slot)); };
     game.framesEnded = [&] {
+        updateController();
         // The game's 16:9 setting stretches the picture to 16:9 (the window reads its shape at each present).
         window.aspect = sc3::twoD::shownWide() ? 16.0f / 9.0f : 4.0f / 3.0f;
         return host.framesEnded();

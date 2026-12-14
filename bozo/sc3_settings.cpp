@@ -1,6 +1,7 @@
 #include "sc3_settings.h"
 
 #include "sc3_language.h"
+#include "sc3_buttons.h"
 #include "sc3_port.h"
 #include "sc3_volume.h"
 #include "sc3_fonts.h"
@@ -40,7 +41,7 @@ namespace sc3::settings
             bool quickSaves = false;
             bool moviePack = true;
             bool inputAssist = false;
-            int buttons = 0; // buttons::Choice
+            buttons::Choice prompts = buttons::Choice::Game;
             bool buttonsFilled = false;
         };
         Saved g_saved;
@@ -66,7 +67,6 @@ namespace sc3::settings
         constexpr const char *kMoviePack = "SC3_MOVIE_PACK";
         constexpr const char *kInputAssist = "SC3_INPUT_ASSIST";
         constexpr const char *kButtons = "SC3_BUTTONS";
-        constexpr const char *kButtonNames[] = {"auto", "playstation", "xbox", "switch", "game"};
 
         std::filesystem::path configPath()
         {
@@ -156,11 +156,7 @@ namespace sc3::settings
                 else if (name == "buttons_filled")
                     parseOnOff(value, g_saved.buttonsFilled);
                 else if (name == "buttons")
-                {
-                    for (int i = 0; i < 5; ++i)
-                        if (value == kButtonNames[i])
-                            g_saved.buttons = i;
-                }
+                    g_saved.prompts = buttons::parse(value);
             }
         }
 
@@ -192,7 +188,7 @@ namespace sc3::settings
                     "# movie_pack: on (the HD movies of movie_pack/, when there are some) or off (the disc's).\n"
                     "# input_assist, the USA disc only (the Cheats tab writes it, SC3_INPUT_ASSIST overrides it): on (wider input\n"
                     "# windows for some of Mitsurugi's, Taki's and Siegfried's moves) or off (the game's own).\n"
-                    "# buttons (SC3_BUTTONS overrides it): auto (the first controller's kind), playstation, xbox, switch or game (the\n"
+                    "# buttons (SC3_BUTTONS overrides it): auto (player 1), playstation, xbox, switch or game (the\n"
                     "# game's own). buttons_filled: on (PlayStation's and Xbox's face buttons in colour, the symbol cut out) or off\n"
                     "# (dark, the symbol in colour).\n"
                     "\n[sc3]\n"
@@ -211,7 +207,7 @@ namespace sc3::settings
                  << "quick_saves = " << (g_saved.quickSaves ? "on" : "off") << "\n"
                  << "movie_pack = " << (g_saved.moviePack ? "on" : "off") << "\n"
                  << "input_assist = " << (g_saved.inputAssist ? "on" : "off") << "\n"
-                 << "buttons = " << kButtonNames[g_saved.buttons] << "\n"
+                 << "buttons = " << buttons::names[static_cast<unsigned>(g_saved.prompts)] << "\n"
                  << "buttons_filled = " << (g_saved.buttonsFilled ? "on" : "off") << "\n";
             return static_cast<bool>(file);
         }
@@ -312,19 +308,20 @@ namespace sc3::settings
             }
             ui::heading("Controller");
             {
-                const char *names[] = {"Auto (the controller plugged in)", "PlayStation", "Xbox", "Nintendo Switch", "The game's own"};
+                const char *names[] = {"Original", "Auto (player 1)", "PlayStation", "Xbox", "Nintendo Switch"};
                 int choice = static_cast<int>(buttons::choice());
                 if (ui::choiceRow("Buttons on screen",
-                                  atLaunch("The buttons the game shows, in HD (applies at once). Auto: the first controller's kind, "
-                                           "PlayStation's when it is none of the three.",
+                                  atLaunch("Use original or HD prompts. Auto follows the controller assigned to player 1 and uses "
+                                           "PlayStation prompts if the controller is unknown.",
                                            kButtons)
                                       .c_str(),
                                   &choice, names, 5))
                 {
                     buttons::setChoice(static_cast<buttons::Choice>(choice));
-                    g_saved.buttons = choice;
+                    g_saved.prompts = static_cast<buttons::Choice>(choice);
                     saved();
                 }
+                ImGui::BeginDisabled(buttons::choice() == buttons::Choice::Game || buttons::choice() == buttons::Choice::Switch);
                 bool filledButtons = buttons::filled();
                 if (ui::toggleRow("Coloured buttons",
                                   "PlayStation's and Xbox's face buttons filled with their colour, the symbol cut out of them. Off: dark "
@@ -335,6 +332,7 @@ namespace sc3::settings
                     g_saved.buttonsFilled = filledButtons;
                     saved();
                 }
+                ImGui::EndDisabled();
             }
             ui::heading("Sound");
             {
@@ -442,7 +440,7 @@ namespace sc3::settings
         if (!environment(kInputAssist))
             options::setInputAssist(g_saved.inputAssist);
         if (!environment(kButtons))
-            buttons::setChoice(static_cast<buttons::Choice>(g_saved.buttons));
+            buttons::setChoice(g_saved.prompts);
         buttons::setFilled(g_saved.buttonsFilled);
         bozo::app::ui::registerTab("Game", &draw);
     }
