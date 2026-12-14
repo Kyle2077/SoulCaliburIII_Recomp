@@ -10,6 +10,7 @@
 // The user folder is SoulCaliburIII_Recomp (PS2X_USER_DIR overrides it): input.ini, video.ini, sc3.ini (the settings'
 // Game tab, bozo/sc3_settings.h), the memory cards (mc0, mc1) and the logs.
 #include "sc3_main.h"
+#include "sc3_buttons.h"
 #include "sc3_settings.h"
 
 #include "bozo/app/app.h"
@@ -23,7 +24,9 @@
 #include "bozo/ee/dispatcher.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <mutex>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -161,6 +164,32 @@ namespace
                 rgba[static_cast<size_t>(y) * width + x] =
                     (static_cast<uint32_t>(coverage[static_cast<size_t>(top + y) * columns + left + x]) << 24) | 0x00FFFFFFu;
         return rgba;
+    }
+}
+
+namespace
+{
+    void updateController()
+    {
+        if (sc3::buttons::choice() != sc3::buttons::Choice::Auto)
+            return;
+        using Clock = std::chrono::steady_clock;
+        static Clock::time_point next;
+        const auto now = Clock::now();
+        if (now < next)
+            return;
+        next = now + std::chrono::seconds(1);
+        namespace input = bozo::app::input;
+        const auto &config = input::config();
+        int chosen;
+        {
+            std::lock_guard lock(input::configMutex());
+            chosen = config.players[0].gamepad;
+        }
+        using bozo::app::PadStyle;
+        using sc3::buttons::Kind;
+        const auto style = input::padStyle(0, chosen);
+        sc3::buttons::setController(style == PadStyle::Xbox ? Kind::Xbox : style == PadStyle::Switch ? Kind::Switch : Kind::PlayStation);
     }
 }
 
@@ -312,6 +341,7 @@ int main(int argc, char **argv)
                                                   width, height);
         sc3::loading::setWaitText(std::move(wait), width, height);
     }
+
     if (opt.iso.empty())
         opt.iso = sc3::findDiscImage(opt.elf);
     if (opt.iso.empty())
@@ -386,6 +416,7 @@ int main(int argc, char **argv)
     game.saveState = [&](int slot) { host.requestSave(bozo::app::stateSlotPath(slot)); };
     game.loadState = [&](int slot) { host.requestLoad(bozo::app::stateSlotPath(slot)); };
     game.framesEnded = [&] {
+        updateController();
         // The game's 16:9 setting stretches the picture to 16:9 (the window reads its shape at each present).
         window.aspect = sc3::twoD::shownWide() ? 16.0f / 9.0f : 4.0f / 3.0f;
         return host.framesEnded();

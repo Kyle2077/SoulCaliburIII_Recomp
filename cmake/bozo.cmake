@@ -271,8 +271,16 @@ target_link_libraries(sc3_generated PUBLIC bozo_runtime_headers)
 target_include_directories(sc3_generated PUBLIC ${gen_dir})
 target_compile_options(sc3_generated PRIVATE ${SC3_GEN_OPT} -w)
 
+file(GLOB button_pages CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/bozo/buttons/*.png")
+set(button_art "${CMAKE_CURRENT_BINARY_DIR}/sc3_buttons_art.cpp")
+add_custom_command(
+    OUTPUT "${button_art}"
+    COMMAND Python3::Interpreter -I "${CMAKE_SOURCE_DIR}/scripts/sc3_buttons_embed.py" "${button_art}" ${button_pages}
+    DEPENDS "${CMAKE_SOURCE_DIR}/scripts/sc3_buttons_embed.py" ${button_pages}
+    VERBATIM)
+
 # An object library: BOZO_PORT's registration must be linked whatever references it.
-add_library(sc3_port OBJECT ${SC3_PORT_SOURCES} ${region_dir}/sc3_region.h)
+add_library(sc3_port OBJECT ${SC3_PORT_SOURCES} "${button_art}" ${region_dir}/sc3_region.h)
 target_include_directories(sc3_port PUBLIC "${port_dir}" ${gen_dir} ${region_dir})
 target_link_libraries(sc3_port PUBLIC bozo_port bozo_render bozo_libs bozo_runtime_core)
 add_dependencies(sc3_port sc3_generated sc3_region)

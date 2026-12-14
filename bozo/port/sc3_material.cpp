@@ -524,6 +524,7 @@ namespace sc3::draw
             late = true;
         toRenderer(gs, vertices, count, batch.material, batch.vertices);
         batch.texture = gs.texture;
+        applyButtons(batch, false);
         batch.secondDepth = gs.prim.ctxt && writesDepth(gs.testFromTarget ? kTest2 : gs.test);
         if (late)
             batch.secondDepth = false, batch.late = true;

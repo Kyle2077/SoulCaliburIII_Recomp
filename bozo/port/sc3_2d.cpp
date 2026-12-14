@@ -1,6 +1,7 @@
 // SC3's 2D builders in C++ (word-equal rewrites of their MIPS, checked against the game's packets on the old base:
 // RECOMP_NOTES "Native 2D"), drawn through the native ordering table (sc3_ot.h). Textures from the 2D pack by file key.
 #include "sc3_draw.h"
+#include "sc3_buttons.h"
 #include "sc3_state.h"
 #include "sc3_wipe.h"
 #include "sc3_texture_dump.h"
@@ -4465,6 +4466,16 @@ namespace sc3
                 BuilderStats unused;
                 copy.resolved = copiedBlockPage(copy, copy.resolvedPage, unused);
             }
+    }
+
+    buttons::Page buttons::pageFor(uint64_t key)
+    {
+        const auto &files = twoD::g_state.pack.files();
+        const auto index = key >> 40;
+        if (index >= files.size())
+            return Page::Other;
+        const auto &file = files[index];
+        return identify(key, file.name, file.size);
     }
 
     void twoD::install(Registry &runtime)

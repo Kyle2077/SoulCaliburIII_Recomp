@@ -520,7 +520,8 @@ class Build:
                                tree_stamp(os.path.join(ENGINE, 'tools', 'native_pack'), ('.py',)))
         if step == 'compile':
             return fingerprint(prev('recompile'), prev('packs'),
-                               tree_stamp(os.path.join(ROOT, 'bozo'), SOURCE_EXTS),
+                               tree_stamp(os.path.join(ROOT, 'bozo'), SOURCE_EXTS + ('.png',)),
+                               file_stamp(os.path.join(ROOT, 'scripts', 'sc3_buttons_embed.py')),
                                file_stamp(os.path.join(ROOT, 'scripts', 'sc3_irx_images.py')),
                                tree_stamp(os.path.join(ENGINE, 'runtime'), SOURCE_EXTS))
         if step == 'stage':
