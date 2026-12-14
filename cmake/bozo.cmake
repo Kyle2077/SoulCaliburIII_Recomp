@@ -1,7 +1,7 @@
 # SC3 on BozoEngine:
 #
 #   cmake -S . -B build/bozo -G Ninja -DSC3_ELF=<SLUS_212.16, SCES_533.12 or SCKA_200.59> [-DSC3_ISO=<the disc image>]
-#         [-DBOZO_ENGINE_DIR=<BozoEngine>] [-DSC3_SYMBOL_MAP=<sc3_symbols.txt>] [-DSC3_WINDOW=OFF] [-DSC3_REGION=NTSC|PAL|KOR|AE]
+#         [-DBOZO_ENGINE_DIR=<BozoEngine>] [-DSC3_SYMBOL_MAP=<sc3_symbols.txt>] [-DSC3_WINDOW=OFF] [-DSC3_INPUT_ASSIST=OFF] [-DSC3_REGION=NTSC|PAL|KOR|AE]
 #
 # Targets:
 # - sc3-irx-check: SC3's sound modules started natively with no game (SC3_NATIVE_SOUND, cmake/sc3_audio.cmake).
@@ -43,6 +43,7 @@ set(SC3_ENTRIES "${CMAKE_SOURCE_DIR}/recomp/sc3_entries.txt" CACHE FILEPATH "Exp
 set(SC3_GEN_FILES 32 CACHE STRING "How many .cpp files the generated code is split into")
 set(SC3_GEN_OPT "-O1" CACHE STRING "Optimisation of the generated code")
 option(SC3_WINDOW "Build sc3, the game in a window (BozoEngine's bozo_app: SDL3, OpenGL 3.3)" ON)
+option(SC3_INPUT_ASSIST "Build Input Assist (the Cheats tab, the USA 1.01 disc alone). OFF: the two functions it hooks stay generated code, the fights' timing that of a build without it to the sample" ON)
 if(NOT BOZO_ENGINE_DIR OR NOT EXISTS "${BOZO_ENGINE_DIR}/CMakeLists.txt")
     message(FATAL_ERROR "SC3: no BozoEngine at ${BOZO_ENGINE_DIR}")
 endif()
@@ -168,8 +169,7 @@ endif()
 
 # Only the US 1.01 disc has verified command scripts and action addresses.
 # A supplied externals list may not route these entries through the runtime.
-if(sc3_region STREQUAL "NTSC" AND sc3_elf_sha1 STREQUAL "9bbb67a70137052931bc245855eedeee6bbe5b49"
-   AND SC3_WINDOW AND NOT SC3_EXTERNALS)
+if(SC3_INPUT_ASSIST AND sc3_region STREQUAL "NTSC" AND sc3_elf_sha1 STREQUAL "9bbb67a70137052931bc245855eedeee6bbe5b49" AND NOT SC3_EXTERNALS)
     list(APPEND sc3_port_defines SC3_INPUT_ASSIST=1)
     list(APPEND sc3_overrides_args --literals sc3_input_assist.cpp)
 endif()

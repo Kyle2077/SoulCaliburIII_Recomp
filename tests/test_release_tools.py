@@ -51,7 +51,7 @@ class BuildTests(unittest.TestCase):
             build = sc3_build.Build.__new__(sc3_build.Build)
             build.cmake_build = folder
             build.disc_dir = folder
-            build.args = SimpleNamespace(build_type='Release', debug_info='no')
+            build.args = SimpleNamespace(build_type='Release', debug_info='no', no_input_assist=False)
             build.ffmpeg_root = folder
             build.toolchain_key = lambda: 'after'
             build.tool = lambda name: name
@@ -68,6 +68,7 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(stamp.read_text(encoding='utf-8').strip(), 'after')
             self.assertIn('-DSC3_WINDOW=ON', commands[0])
             self.assertIn('-DSC3_GUI_SUBSYSTEM=ON', commands[0])
+            self.assertIn('-DSC3_INPUT_ASSIST=ON', commands[0])
             self.assertIn('-DBOZO_FFMPEG_ROOT=' + folder.replace('\\', '/'), commands[0])
 
     def test_extract_takes_only_what_the_build_reads(self):

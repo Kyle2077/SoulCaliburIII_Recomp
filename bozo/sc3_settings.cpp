@@ -161,7 +161,7 @@ namespace sc3::settings
                     "# quick_saves, R-AE only (SC3_QUICK_SAVES overrides it): on (the memory card's messages that only tell not shown,\n"
                     "# not waited on, silent) or off (the game's own).\n"
                     "# movie_pack: on (the HD movies of movie_pack/, when there are some) or off (the disc's).\n"
-                    "# input_assist, a game built with Input Assist only (the Cheats tab writes it, SC3_INPUT_ASSIST overrides it): on (wider input\n"
+                    "# input_assist, the USA disc only (the Cheats tab writes it, SC3_INPUT_ASSIST overrides it): on (wider input\n"
                     "# windows for some of Mitsurugi's, Taki's and Siegfried's moves) or off (the game's own).\n"
                     "\n[sc3]\n"
                  << "deflicker = " << (g_saved.deflicker ? "on" : "off") << "\n"
