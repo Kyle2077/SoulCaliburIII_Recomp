@@ -4642,6 +4642,10 @@ namespace sc3
     namespace
     {
         std::atomic<float> g_wide2d{wideSetting("SC3_WIDE_2D", 0.0f, 0.0f, 1.0f)};
+        std::atomic<bool> g_modernUi{[] {
+            const char *text = std::getenv("SC3_INTERFACE");
+            return text && (std::strcmp(text, "modern") == 0 || std::strcmp(text, "1") == 0);
+        }()};
     }
 
     // SC3_WIDE_ZOOM's value, else on or off in the settings window (on: 1.1, the value the sun's and the lenses'
@@ -4652,7 +4656,9 @@ namespace sc3
     }
     float twoD::wideZoom() { return g_wideZoom.load(std::memory_order_relaxed); }
     void twoD::setWideZoomOn(bool on) { g_wideZoom.store(on ? kWideZoomOn : 1.0f, std::memory_order_relaxed); }
-    float twoD::wide2d() { return g_wide2d.load(std::memory_order_relaxed); }
+    float twoD::wide2d() { return modernUi() ? 1.0f : g_wide2d.load(std::memory_order_relaxed); }
+    bool twoD::modernUi() { return g_modernUi.load(std::memory_order_relaxed); }
+    void twoD::setModernUi(bool on) { g_modernUi.store(on, std::memory_order_relaxed); }
     void twoD::setWide2d(float amount) { g_wide2d.store(std::clamp(amount, 0.0f, 1.0f), std::memory_order_relaxed); }
 
     bool twoD::dump2d()

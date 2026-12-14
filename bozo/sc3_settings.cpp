@@ -3,6 +3,7 @@
 #include "sc3_language.h"
 #include "sc3_port.h"
 #include "sc3_volume.h"
+#include "sc3_fonts.h"
 
 #include "bozo/app/app.h"
 #include "bozo/app/settings_tabs.h"
@@ -28,6 +29,8 @@ namespace sc3::settings
             bool mipmaps = true;
             bool palDialog = false;
             bool wide2d = false;
+            bool modernUi = false;
+            bool ttfFonts = false;
             bool wideZoom = false;
             bool thxFilm = false;
             bool wideStart = true;
@@ -46,6 +49,10 @@ namespace sc3::settings
         constexpr const char *kPalDialog = "SC3_PAL_DIALOG";
         constexpr const char *kThxFilm = "SC3_THX_FILM";
         constexpr const char *kWide2d = "SC3_WIDE_2D";
+        constexpr const char *kInterface = "SC3_INTERFACE";
+        constexpr const char *kTtfFonts = "SC3_TTF_FONTS";
+        // The Modern fonts are Latin ones, read from the Latin font pages' cells: never with the Korean disc.
+        constexpr bool kLatinDisc = std::string_view(region::kBootElf) != "SCKA_200.59";
         constexpr const char *kWideZoom = "SC3_WIDE_ZOOM";
         constexpr const char *kWideStart = "SC3_WIDE_START";
         constexpr const char *kModernStart = "SC3_MODERN_START";
@@ -117,6 +124,13 @@ namespace sc3::settings
                     parseOnOff(value, g_saved.palDialog);
                 else if (name == "wide_2d")
                     parseOnOff(value, g_saved.wide2d);
+                else if (name == "interface")
+                {
+                    if (value == "modern" || value == "standard")
+                        g_saved.modernUi = value == "modern";
+                }
+                else if (name == "ttf_fonts")
+                    parseOnOff(value, g_saved.ttfFonts);
                 else if (name == "wide_zoom")
                     parseOnOff(value, g_saved.wideZoom);
                 else if (name == "thx_film")
@@ -147,14 +161,17 @@ namespace sc3::settings
             if (!file)
                 return false;
             file << "# Soulcalibur III's own settings (the Game tab of the settings window, F2, writes this file; SC3_NO_DEFLICKER,\n"
-                    "# SC3_MIPMAPS, SC3_PAL_DIALOG, SC3_THX_FILM, SC3_WIDE_START, SC3_WIDE_2D, SC3_WIDE_ZOOM, SC3_MODERN_START and\n"
-                    "# SC3_MOVIE_PACK\n"
+                    "# SC3_MIPMAPS, SC3_PAL_DIALOG, SC3_THX_FILM, SC3_WIDE_START, SC3_WIDE_2D, SC3_WIDE_ZOOM, SC3_INTERFACE,\n"
+                    "# SC3_TTF_FONTS, SC3_MODERN_START and SC3_MOVIE_PACK\n"
                     "# override it). deflicker: on (the PS2's anti-flicker filter, each line blurred over three as for a TV) or off (a\n"
                     "# sharper picture). mipmaps: on (stage textures sampled with the game's own mip levels) or off (level 0 only).\n"
                     "# pal_dialog, the European disc only: on (its PAL50 / PAL60 question at boot) or off (PAL60 without asking).\n"
                     "# thx_film: on (the THX film after the logos at start-up) or off (left out). wide_start: on (the game's 16:9\n"
                     "# setting until a save is loaded) or off (its 4:3). wide_2d: on (the 2D at its own proportions in 16:9) or off\n"
                     "# (stretched). wide_zoom: on (the fights' 3D zoomed 1.1 in 16:9) or off.\n"
+                    "# interface: standard (the game as the options above have it) or modern (an alpha, still being tested: in 16:9\n"
+                    "# the 2D at its own proportions whatever wide_2d says, placed for 16:9, and the port's retouches).\n"
+                    "# ttf_fonts, with interface = modern only: on (the Modern fonts, an alpha) or off (the game's letters).\n"
                     "# modern_start: on (with a save, the memory card's screens hidden under a loading screen) or off (the game's own).\n"
                     "# movie_volume (SC3_MOVIE_VOLUME overrides it): the movies' sound, 0 to 100 (percent; 100 as the game has it).\n"
                     "# language, the European disc only: en, fr, de, es or it (at the next launch; none: English).\n"
@@ -171,6 +188,8 @@ namespace sc3::settings
                  << "wide_start = " << (g_saved.wideStart ? "on" : "off") << "\n"
                  << "wide_2d = " << (g_saved.wide2d ? "on" : "off") << "\n"
                  << "wide_zoom = " << (g_saved.wideZoom ? "on" : "off") << "\n"
+                 << "interface = " << (g_saved.modernUi ? "modern" : "standard") << "\n"
+                 << "ttf_fonts = " << (g_saved.ttfFonts ? "on" : "off") << "\n"
                  << "modern_start = " << (g_saved.modernStart ? "on" : "off") << "\n"
                  << "movie_volume = " << g_saved.movieVolume << "\n"
                  << "language = " << g_saved.language << "\n"
@@ -219,11 +238,13 @@ namespace sc3::settings
             option("Start in 16:9", kWideStart, &options::wideStart, &options::setWideStart, &Saved::wideStart,
                    "The game's 16:9 setting from boot until a save is loaded, a save's own setting winning (applies at the next "
                    "boot). Off: the game starts in 4:3, as on a 4:3 console.");
+            const bool modern = twoD::modernUi();
             {
+                ImGui::BeginDisabled(modern);
                 bool on = twoD::wide2d() > 0.0f;
                 if (ui::toggleRow("2D at its own proportions",
                                   atLaunch("With the game's 16:9 setting, the menus, the HUD and the buttons drawn at their own shape "
-                                           "instead of stretched (applies at once).",
+                                           "instead of stretched (applies at once). The Modern interface always has it.",
                                            kWide2d)
                                       .c_str(),
                                   &on))
@@ -232,6 +253,7 @@ namespace sc3::settings
                     g_saved.wide2d = on;
                     saved();
                 }
+                ImGui::EndDisabled();
                 bool zoom = twoD::wideZoom() > 1.0f;
                 if (ui::toggleRow("Fight zoom",
                                   atLaunch("With the game's 16:9 setting, the fights' 3D zoomed in a little (1.1), the fighters brought "
@@ -244,6 +266,32 @@ namespace sc3::settings
                     g_saved.wideZoom = zoom;
                     saved();
                 }
+            }
+            {
+                const char *modes[] = {"Standard", "Modern (alpha)"};
+                int mode = modern ? 1 : 0;
+                if (ui::choiceRow("Interface",
+                                  atLaunch("Standard: the game as before, with the options above. Modern: with the game's 16:9 setting, "
+                                           "the menus, the HUD and the buttons at their own shape and placed for 16:9, and the port's "
+                                           "other retouches (help bands, Chronicles, title screen) (applies at once). Modern is an "
+                                           "alpha, still being tested: please do not report its bugs yet.",
+                                           kInterface)
+                                      .c_str(),
+                                  &mode, modes, 2))
+                {
+                    twoD::setModernUi(mode == 1);
+                    g_saved.modernUi = mode == 1;
+                    saved();
+                }
+                ImGui::BeginDisabled(!modern || !kLatinDisc);
+                option("Modern fonts (alpha)", kTtfFonts, &sc3::fonts::on, &sc3::fonts::setOn, &Saved::ttfFonts,
+                       kLatinDisc ? "With the Modern interface: on the mode menu and its books, the menus' letters written with EB "
+                                    "Garamond SemiBold and the help's (the help band, the descriptions) with BIZ UDPMincho Regular; "
+                                    "on the title screen and in fights (names, PAUSE, the pause menu), EB Garamond SemiBold; a "
+                                    "fight's timer and the big titles, Della Respira (applies at once). Off: the game's letters. An "
+                                    "alpha, still being tested: please do not report its bugs yet."
+                                  : "Latin fonts: not with the Korean disc.");
+                ImGui::EndDisabled();
             }
             ui::heading("Sound");
             {
@@ -317,6 +365,8 @@ namespace sc3::settings
     void install()
     {
         load();
+        if (!bozo::app::userDirectory().empty())
+            sc3::fonts::setHistoryFile((bozo::app::userDirectory() / "fonts_seen.txt").string());
         if (!environment(kNoDeflicker))
             options::setDeflicker(g_saved.deflicker);
         if (!environment(kMipmaps))
@@ -325,6 +375,12 @@ namespace sc3::settings
             options::setPalDialog(g_saved.palDialog);
         if (!environment(kWide2d))
             twoD::setWide2d(g_saved.wide2d ? 1.0f : 0.0f);
+        if (!environment(kInterface))
+            twoD::setModernUi(g_saved.modernUi);
+        if (!kLatinDisc)
+            sc3::fonts::setOn(false);
+        else if (!environment(kTtfFonts))
+            sc3::fonts::setOn(g_saved.ttfFonts);
         if (!environment(kWideZoom))
             twoD::setWideZoomOn(g_saved.wideZoom);
         if (!environment(kThxFilm))
