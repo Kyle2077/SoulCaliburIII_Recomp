@@ -415,6 +415,7 @@ int main(int argc, char **argv)
     game.stop = [&] { host.requestStop(); };
     game.saveState = [&](int slot) { host.requestSave(bozo::app::stateSlotPath(slot)); };
     game.loadState = [&](int slot) { host.requestLoad(bozo::app::stateSlotPath(slot)); };
+    game.memoryCards = opt.cardDir;
     game.framesEnded = [&] {
         updateController();
         // The game's 16:9 setting stretches the picture to 16:9 (the window reads its shape at each present).
