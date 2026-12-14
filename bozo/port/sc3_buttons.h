@@ -32,6 +32,28 @@ namespace sc3::buttons
         }
     }
 
+    enum class Page { Other, Buttons, Font };
+
+    constexpr Page identify(uint64_t key, std::string_view name, uint32_t size)
+    {
+        if (!name.starts_with("elf/"))
+            return Page::Other;
+        const uint64_t paletteAndBlock = key & 0xFFFFFFFFFFull;
+        if (paletteAndBlock == 0xD718000180ull && size == 0x12A0)
+            return Page::Buttons;
+        if (paletteAndBlock == 0xEFC0000900ull && size == 0x38DC0)
+            return Page::Font;
+        return Page::Other;
+    }
+
+    constexpr bool dpad(float left, float top, float right, float bottom)
+    {
+        const float x = (left + right) * 0.5f, y = (top + bottom) * 0.5f;
+        return x >= 67.0f && x < 243.0f && y >= 668.0f && y <= 696.0f &&
+               right > left && right - left <= 26.0f && bottom > top && bottom - top <= 30.0f;
+    }
+
+    Page pageFor(uint64_t key);
     Choice choice();
     void setChoice(Choice choice);
     bool filled();

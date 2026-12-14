@@ -30,7 +30,7 @@ namespace sc3::draw
     void latePush(const KeyedBatch &batch);
     bool secondDepthOf(const GsMaterial &gs);
     void setExactEdges(bool exact);
-    void applyButtons(KeyedBatch &batch);
+    void applyButtons(KeyedBatch &batch, bool modern);
 
     // The Standard interface's 16:9 rules (sc3_standard.cpp): each frame's start, SC3_2D_DUMP's line for a draw, a draw's
     // place by the rules (true: drawn after the frame), and what the frame and the meshes ask.

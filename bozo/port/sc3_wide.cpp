@@ -4322,46 +4322,7 @@ namespace sc3::draw::wide
             batch.material.depthGreater)
             batch.material.depthGreater = false;
         batch.texture = gs.texture;
-        // A d-pad the game writes with its font (the help lines' icon, a QTE's direction: 8 of its characters, each with
-        // its lit directions), drawn from the controller's kind as the button page is (SC3_BUTTONS, sc3_buttons.cpp): the
-        // same place on the screen, its picture from the matching d-pad (in a row of 8 cells, as the font has them).
-        // The game's page size, not the texture's: the texture pack's font page is larger (taken by its width, the d-pads
-        // were drawn from the pack's font with a pack, from the HD d-pads without).
-        const uint32_t pageWidth = 1u << std::min(gs.tex0.tw, 10u), pageHeight = 1u << std::min(gs.tex0.th, 10u);
-        if (batch.texture && batch.texture->key == kFontPage && batch.vertices.size() == 6u && pageWidth == 512u)
-        {
-            float u0 = 1.0f, u1 = 0.0f, v0 = 1.0f, v1 = 0.0f;
-            for (const bozo::render::Vertex &v : batch.vertices)
-                u0 = std::min(u0, v.u), u1 = std::max(u1, v.u), v0 = std::min(v0, v.v), v1 = std::max(v1, v.v);
-            // Its rows counted on the font's picture (896 high; the game's page, 1024, holds it scaled: the d-pads at
-            // 766 to 794 there, 670 to 694 here).
-            (void)pageHeight;
-            const float width = static_cast<float>(pageWidth), height = 896.0f;
-            const float cx = (u0 + u1) * 0.5f * width, cy = (v0 + v1) * 0.5f * height;
-            const float w = (u1 - u0) * width, h = (v1 - v0) * height;
-            // The font's d-pads: 20 texels wide, 22 apart from x 68, rows 670 to 693.
-            const int cell = static_cast<int>(std::floor((cx - 67.0f) / 22.0f));
-            if (cell >= 0 && cell < 8 && cy >= 668.0f && cy <= 696.0f && w <= 26.0f && h <= 30.0f && u1 > u0 && v1 > v0)
-            {
-                // Square on the screen whatever the quad's shape (the font's cell is taller than wide: the d-pad
-                // came out narrow): the quad's shape on the screen (the frame's 640 x 448 shown at 16:9 or 4:3).
-                float x0 = batch.vertices[0].x, x1 = x0, y0 = batch.vertices[0].y, y1 = y0;
-                for (const bozo::render::Vertex &v : batch.vertices)
-                    x0 = std::min(x0, v.x), x1 = std::max(x1, v.x), y0 = std::min(y0, v.y), y1 = std::max(y1, v.y);
-                const float pixel = (twoD::screenWide() ? 16.0f / 9.0f : 4.0f / 3.0f) / (640.0f / 448.0f);
-                const float shape = y1 > y0 ? (x1 - x0) / (y1 - y0) * pixel : 1.0f;
-                // Modern: the d-pad square on the screen, the game's and the HD one alike. The quad shows 24 of the font's
-                // rows for its 20 columns (2 empty rows above the d-pad, 2 under it): the quad made 20 by 24 on the
-                // screen, its height kept, about its middle (squaring the quad itself flattened the d-pad by a sixth).
-                if (modernUi() && shape > 0.0f)
-                {
-                    const float sx = (20.0f / 24.0f) / shape;
-                    const float mx = (x0 + x1) * 0.5f;
-                    for (bozo::render::Vertex &v : batch.vertices)
-                        v.x = mx + (v.x - mx) * sx;
-                }
-            }
-        }
+        applyButtons(batch, true);
         batch.secondDepth = secondDepthOf(gs);
         // Modern, the mode menu: the description box (its picture, put at 0.15 M above) tested against the depth the books
         // left: a book zoomed out towards it (Options) passes in front of it instead of under it.

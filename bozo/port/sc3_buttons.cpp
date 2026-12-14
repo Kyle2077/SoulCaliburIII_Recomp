@@ -1,15 +1,14 @@
 #include "sc3_buttons.h"
 #include "sc3_wide.h"
-#include <cmath>
 
 #include "bozo/render/png_read.h"
 #include "bozo/render/texture.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
-#include <mutex>
 #include <string>
 
 extern const unsigned char sc3_buttons_playstation[], sc3_buttons_xbox[], sc3_buttons_switch[];
@@ -26,9 +25,6 @@ namespace sc3::buttons
         using TexturePtr = std::shared_ptr<const bozo::render::Texture>;
 
         std::atomic<Kind> g_controller{Kind::PlayStation};
-        std::mutex g_mutex;
-        TexturePtr g_pages[3], g_filledPages[2], g_dpads[3];
-        bool g_tried[3] = {}, g_filledTried[2] = {}, g_dpadsTried[3] = {};
         std::atomic<bool> g_filled{false};
 
         Choice fromEnvironment()
@@ -58,13 +54,31 @@ namespace sc3::buttons
             return page;
         }
 
-        bool kindNow(Kind &kind)
+        template <const unsigned char *Data>
+        TexturePtr cached(unsigned long size, uint64_t key)
         {
-            const Choice how = choice();
-            if (how == Choice::Game)
-                return false;
-            kind = resolve(how, g_controller.load(std::memory_order_relaxed));
-            return true;
+            static const TexturePtr page = decode(Data, size, key);
+            return page;
+        }
+
+        TexturePtr sheet(Choice choice, bool dpad)
+        {
+            const Kind kind = resolve(choice, g_controller.load(std::memory_order_relaxed));
+            if (dpad)
+            {
+                if (kind == Kind::Xbox)
+                    return cached<sc3_buttons_xbox_dpad>(sc3_buttons_xbox_dpad_size, 0x5C3B077000000011ull);
+                if (kind == Kind::Switch)
+                    return cached<sc3_buttons_switch_dpad>(sc3_buttons_switch_dpad_size, 0x5C3B077000000012ull);
+                return cached<sc3_buttons_playstation_dpad>(sc3_buttons_playstation_dpad_size, 0x5C3B077000000010ull);
+            }
+            if (kind == Kind::Switch)
+                return cached<sc3_buttons_switch>(sc3_buttons_switch_size, 0x5C3B077000000002ull);
+            if (kind == Kind::Xbox)
+                return filled() ? cached<sc3_buttons_xbox_filled>(sc3_buttons_xbox_filled_size, 0x5C3B077000000021ull)
+                                : cached<sc3_buttons_xbox>(sc3_buttons_xbox_size, 0x5C3B077000000001ull);
+            return filled() ? cached<sc3_buttons_playstation_filled>(sc3_buttons_playstation_filled_size, 0x5C3B077000000020ull)
+                            : cached<sc3_buttons_playstation>(sc3_buttons_playstation_size, 0x5C3B077000000000ull);
         }
     }
 
@@ -74,107 +88,71 @@ namespace sc3::buttons
     bool filled() { return g_filled.load(std::memory_order_relaxed); }
     void setFilled(bool on) { g_filled.store(on, std::memory_order_relaxed); }
     void setChoice(Choice choice) { g_choice.store(choice, std::memory_order_relaxed); }
-
-    std::shared_ptr<const bozo::render::Texture> page()
-    {
-        std::lock_guard<std::mutex> lock(g_mutex);
-        Kind kind = Kind::PlayStation;
-        if (!kindNow(kind))
-            return nullptr;
-        const size_t at = static_cast<size_t>(kind);
-        // Filled (PlayStation's and Xbox's): their face buttons in colour, the symbol cut out of them.
-        if (g_filled.load(std::memory_order_relaxed) && kind != Kind::Switch)
-        {
-            if (!g_filledTried[at])
-            {
-                g_filledPages[at] = kind == Kind::Xbox ? decode(sc3_buttons_xbox_filled, sc3_buttons_xbox_filled_size, 0x5C3B077000000021ull)
-                                                       : decode(sc3_buttons_playstation_filled, sc3_buttons_playstation_filled_size, 0x5C3B077000000020ull);
-                g_filledTried[at] = true;
-            }
-            return g_filledPages[at];
-        }
-        if (!g_tried[at])
-        {
-            g_pages[at] = kind == Kind::Xbox     ? decode(sc3_buttons_xbox, sc3_buttons_xbox_size, 0x5C3B077000000001ull)
-                          : kind == Kind::Switch ? decode(sc3_buttons_switch, sc3_buttons_switch_size, 0x5C3B077000000002ull)
-                                                 : decode(sc3_buttons_playstation, sc3_buttons_playstation_size, 0x5C3B077000000000ull);
-            g_tried[at] = true;
-        }
-        return g_pages[at];
-    }
-
-    std::shared_ptr<const bozo::render::Texture> dpads()
-    {
-        std::lock_guard<std::mutex> lock(g_mutex);
-        Kind kind = Kind::PlayStation;
-        if (!kindNow(kind))
-            return nullptr;
-        const size_t at = static_cast<size_t>(kind);
-        if (!g_dpadsTried[at])
-        {
-            g_dpads[at] = kind == Kind::Xbox     ? decode(sc3_buttons_xbox_dpad, sc3_buttons_xbox_dpad_size, 0x5C3B077000000011ull)
-                          : kind == Kind::Switch ? decode(sc3_buttons_switch_dpad, sc3_buttons_switch_dpad_size, 0x5C3B077000000012ull)
-                                                 : decode(sc3_buttons_playstation_dpad, sc3_buttons_playstation_dpad_size, 0x5C3B077000000010ull);
-            g_dpadsTried[at] = true;
-        }
-        return g_dpads[at];
-    }
 }
 
 namespace sc3::draw
 {
-    void applyButtons(KeyedBatch &batch)
+    void applyButtons(KeyedBatch &batch, bool modern)
     {
-        // The controller's buttons as the player's controller has them, in HD (SC3_BUTTONS, sc3_buttons.cpp): the same
-        // cells four times larger, each button filling its cell as the game's does (1:1), sampled smoothly (the game's
-        // page is sampled texel by texel). Half a texel above its foot: the row under a cell is the next row's top (L1,
-        // L2...), sampled smoothly it showed as a line under the triangle and the square.
-        constexpr uint64_t kButtonsPage = 0x001341d718000180ull; // the game's button page (circle, cross, triangle, square, R1...)
-        if (batch.texture && batch.texture->key == kButtonsPage && !batch.vertices.empty())
-            if (std::shared_ptr<const bozo::render::Texture> hd = buttons::page())
+        if (!batch.texture || batch.vertices.empty())
+            return;
+        const auto choice = buttons::choice();
+        const bool original = choice == buttons::Choice::Game;
+        const uint64_t key = batch.texture->key;
+        if (original && !(modern && key == 0x001340efc0000900ull))
+            return;
+
+        const auto page = buttons::pageFor(key);
+        if (page == buttons::Page::Other)
+            return;
+        const bool font = page == buttons::Page::Font;
+        if (font)
+        {
+            if (batch.vertices.size() != 6u)
+                return;
+            float u0 = 1.0f, u1 = 0.0f, v0 = 1.0f, v1 = 0.0f;
+            for (const auto &v : batch.vertices)
+                u0 = std::min(u0, v.u), u1 = std::max(u1, v.u), v0 = std::min(v0, v.v), v1 = std::max(v1, v.v);
+            if (!buttons::dpad(u0 * 512, v0 * 896, u1 * 512, v1 * 896))
+                return;
+            if (modern)
             {
-                const float dv = 0.5f / static_cast<float>(batch.texture->height);
-                float v0 = batch.vertices[0].v, v1 = v0;
-                for (const bozo::render::Vertex &v : batch.vertices)
-                    v0 = std::min(v0, v.v), v1 = std::max(v1, v.v);
-                if (v1 > v0 + dv)
-                    for (bozo::render::Vertex &v : batch.vertices)
-                        if (v.v == v1)
-                            v.v -= dv;
-                batch.texture = std::move(hd);
-                batch.material.tex0 = batch.texture->key;
-                batch.material.nearest = false;
-                batch.material.mipmap = {};
-            }
-        // A d-pad the game writes with its font (the help lines' icon, a QTE's direction: 8 of its characters, each with
-        // its lit directions), drawn from the controller's kind as the button page is (SC3_BUTTONS, sc3_buttons.cpp): the
-        // HD d-pads are laid out as the font has them, four times larger (scripts/sc3_buttons.py), the font's texels mapped
-        // straight onto them (1:1).
-        if (batch.texture && batch.texture->key == 0x001340efc0000900ull /* the menus' font */ && batch.vertices.size() == 6u && batch.texture->width == 512u)
-            if (std::shared_ptr<const bozo::render::Texture> dpads = buttons::dpads())
-            {
-                float u0 = 1.0f, u1 = 0.0f, v0 = 1.0f, v1 = 0.0f;
-                for (const bozo::render::Vertex &v : batch.vertices)
-                    u0 = std::min(u0, v.u), u1 = std::max(u1, v.u), v0 = std::min(v0, v.v), v1 = std::max(v1, v.v);
-                const float width = static_cast<float>(batch.texture->width), height = static_cast<float>(batch.texture->height);
-                const float cx = (u0 + u1) * 0.5f * width, cy = (v0 + v1) * 0.5f * height;
-                const float w = (u1 - u0) * width, h = (v1 - v0) * height;
-                // The font's d-pads: a cell every 22 texels (20 wide, 2 empty) from x 68, rows 670 to 693.
-                constexpr float kFirstX = 68.0f, kPitch = 22.0f, kTopRow = 670.0f, kRows = 24.0f;
-                const int cell = static_cast<int>(std::floor((cx - 67.0f) / kPitch));
-                if (cell >= 0 && cell < 8 && cy >= 668.0f && cy <= 696.0f && w <= 26.0f && h <= 30.0f && u1 > u0 && v1 > v0)
+                float x0 = batch.vertices[0].x, x1 = x0, y0 = batch.vertices[0].y, y1 = y0;
+                for (const auto &v : batch.vertices)
+                    x0 = std::min(x0, v.x), x1 = std::max(x1, v.x), y0 = std::min(y0, v.y), y1 = std::max(y1, v.y);
+                const float pixel = (twoD::screenWide() ? 16.0f / 9.0f : 4.0f / 3.0f) / (640.0f / 448.0f);
+                const float shape = y1 > y0 ? (x1 - x0) / (y1 - y0) * pixel : 1.0f;
+                if (shape > 0.0f)
                 {
-                    for (bozo::render::Vertex &v : batch.vertices)
-                    {
-                        v.u = (v.u * width - kFirstX) / (kPitch * 8.0f);
-                        v.v = (v.v * height - kTopRow) / kRows;
-                    }
-                    batch.texture = std::move(dpads);
-                    batch.material.tex0 = batch.texture->key;
-                    batch.material.nearest = false;
-                    batch.material.mipmap = {};
-                    batch.material.clampU = batch.material.clampV = true;
+                    const float sx = (20.0f / 24.0f) / shape;
+                    const float mx = (x0 + x1) * 0.5f;
+                    for (auto &v : batch.vertices)
+                        v.x = mx + (v.x - mx) * sx;
                 }
             }
+        }
+        if (original)
+            return;
+        auto hd = buttons::sheet(choice, font);
+        if (!hd)
+            return;
+        if (font)
+        {
+            for (auto &v : batch.vertices)
+            {
+                v.u = (v.u * 512 - 68) / (22 * 8);
+                v.v = (v.v * 896 - 670) / 24;
+            }
+            batch.material.clampU = batch.material.clampV = true;
+        }
+        else if (!twoD::screenWide() || key != 0x001341d718000180ull)
+        {
+            for (auto &v : batch.vertices)
+                v.u -= 0.5f / 128, v.v -= 0.5f / 64;
+        }
+        batch.texture = std::move(hd);
+        batch.material.tex0 = batch.texture->key;
+        batch.material.nearest = false;
+        batch.material.mipmap = {};
     }
 }
