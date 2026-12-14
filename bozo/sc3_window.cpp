@@ -180,10 +180,11 @@ namespace
             return;
         next = now + std::chrono::seconds(1);
         namespace input = bozo::app::input;
+        const auto &config = input::config();
         int chosen;
         {
             std::lock_guard lock(input::configMutex());
-            chosen = input::config().players[0].gamepad;
+            chosen = config.players[0].gamepad;
         }
         using bozo::app::PadStyle;
         using sc3::buttons::Kind;
