@@ -222,6 +222,10 @@ namespace sc3
         // next movie opened.
         bool moviePack();
         void setMoviePack(bool on);
+        // Input Assist (sc3_input_assist.h, the builds made with it alone, of the USA disc): wider input windows for some of Mitsurugi's,
+        // Taki's and Siegfried's moves, the pads' fighters only. Off by default (SC3_INPUT_ASSIST=1, or the Cheats tab).
+        bool inputAssist();
+        void setInputAssist(bool on);
     }
     void statsLine(const char *format, ...) __attribute__((format(printf, 1, 2)));
     // Where the port shows a short line over the game: the window's (sc3_window.cpp), none headless.

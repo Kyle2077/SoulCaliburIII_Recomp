@@ -3,6 +3,7 @@
 // start-up, off, the game's 16:9 setting before a save is loaded, on, the start-up loading screen, off, and the movies'
 // sound volume, 100 %. Read on the game's thread, set from the settings window's.
 #include "sc3_port.h"
+#include "sc3_input_assist.h"
 #include "sc3_language.h"
 #include "sc3_volume.h"
 
@@ -107,4 +108,24 @@ namespace sc3::options
     }
     bool quickSaves() { return g_quickSaves.load(std::memory_order_relaxed); }
     void setQuickSaves(bool on) { g_quickSaves.store(on, std::memory_order_relaxed); }
+
+    namespace
+    {
+        const bool g_inputAssistAtLaunch = []
+        {
+            const char *setting = std::getenv("SC3_INPUT_ASSIST");
+            const bool on = setting && *setting != '\0' && *setting != '0';
+            assist::enabled.store(on, std::memory_order_relaxed);
+            return on;
+        }();
+    }
+
+    bool inputAssist() { return assist::enabled.load(std::memory_order_relaxed); }
+    void setInputAssist(bool on)
+    {
+        if (on == inputAssist())
+            return;
+        assist::generation.fetch_add(1, std::memory_order_relaxed);
+        assist::enabled.store(on, std::memory_order_relaxed);
+    }
 }

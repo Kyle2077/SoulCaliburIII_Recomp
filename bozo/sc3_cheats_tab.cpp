@@ -10,16 +10,6 @@
 #include <cstdlib>
 #include <string>
 
-#ifdef SC3_INPUT_ASSIST
-#include "sc3_input_assist.h"
-
-#include "bozo/app/app.h"
-
-#include <filesystem>
-#include <fstream>
-#include <string>
-#endif
-
 namespace sc3::settings
 {
     namespace
@@ -27,41 +17,7 @@ namespace sc3::settings
         namespace ui = bozo::app::ui;
 
 #ifdef SC3_INPUT_ASSIST
-        std::filesystem::path assistPath;
-        bool saveFailed = false;
-
-        void loadAssist()
-        {
-            const auto folder = bozo::app::userDirectory();
-            if (folder.empty())
-                return;
-            assistPath = folder / "input_assist.ini";
-            std::ifstream in(assistPath);
-            std::string key, value;
-            char equals = 0;
-            if (in >> key >> equals >> value && key == "enabled" && equals == '=' &&
-                (value == "on" || value == "off"))
-                assist::enabled.store(value == "on", std::memory_order_relaxed);
-        }
-
-        bool saveAssist(bool on)
-        {
-            if (assistPath.empty())
-                return false;
-            auto temp = assistPath;
-            temp += ".tmp";
-            std::ofstream out(temp, std::ios::trunc);
-            out << "enabled = " << (on ? "on" : "off") << '\n';
-            out.close();
-            std::error_code ec;
-            if (out) {
-                std::filesystem::rename(temp, assistPath, ec);
-                if (!ec)
-                    return true;
-            }
-            std::filesystem::remove(temp, ec);
-            return false;
-        }
+        std::string g_assistStatus;
 #endif
 
         std::string atLaunch(std::string text, const char *variable)
@@ -93,19 +49,20 @@ namespace sc3::settings
         void draw()
         {
 #ifdef SC3_INPUT_ASSIST
-            bool on = assist::enabled.load(std::memory_order_relaxed);
-            if (ImGui::Checkbox("Input Assist", &on))
+            bool assist = options::inputAssist();
+            if (ui::toggleRow("Input Assist",
+                              atLaunch("Wider input windows for some of Mitsurugi's, Taki's and Siegfried's Just Frame moves and "
+                                       "follow-ups, for the pads' fighters, not the computer's (applies at once, kept in sc3.ini).",
+                                       "SC3_INPUT_ASSIST")
+                                  .c_str(),
+                              &assist))
             {
-                assist::generation.fetch_add(1, std::memory_order_relaxed);
-                assist::enabled.store(on, std::memory_order_relaxed);
-                saveFailed = !saveAssist(on);
+                options::setInputAssist(assist);
+                g_assistStatus = saveInputAssist(assist);
             }
-            ImGui::PushTextWrapPos(0.0f);
-            ImGui::TextDisabled("Wider timing windows for selected Mitsurugi, Taki and Siegfried moves on both pads. Saved automatically.");
-            if (saveFailed)
-                ImGui::TextColored(ImVec4(1.0f, 0.72f, 0.3f, 1.0f), "Could not save input_assist.ini. Change applies until exit.");
-            ImGui::PopTextWrapPos();
-            ImGui::SeparatorText("Battle cheats");
+            if (!g_assistStatus.empty())
+                ImGui::TextDisabled("%s", g_assistStatus.c_str());
+            ui::heading("Battle cheats");
 #endif
             const bool fight = cheats::health(0) >= 0.0f;
             ImGui::PushTextWrapPos(0.0f);
@@ -133,11 +90,5 @@ namespace sc3::settings
         }
     }
 
-    void installCheats()
-    {
-#ifdef SC3_INPUT_ASSIST
-        loadAssist();
-#endif
-        bozo::app::ui::registerTab("Cheats", &draw);
-    }
+    void installCheats() { bozo::app::ui::registerTab("Cheats", &draw); }
 }
