@@ -25,5 +25,8 @@ class OverrideList(unittest.TestCase):
         self.assertTrue(us.isdisjoint(assist))
         self.assertEqual(self.overrides('ntsc', '--literals', 'sc3_input_assist.cpp'), us | assist)
         pal = self.overrides('pal')
-        self.assertEqual(self.overrides('pal', '--literals'), pal | {0x5B2000, 0x5B2080, 0x1B4460})
+        rae = self.overrides('pal', '--literals') - pal
+        self.assertLessEqual({0x5B2000, 0x5B2080, 0x1B4460}, rae)
+        self.assertTrue(rae.isdisjoint(assist))
+        self.assertEqual(self.overrides('pal', '--literals', 'sc3_rae.cpp'), pal | rae)
         self.assertTrue(self.overrides('kor').isdisjoint(assist))
