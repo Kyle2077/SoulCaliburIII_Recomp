@@ -140,6 +140,7 @@ MovieFullScreenDraw    0x00217458 0x00218710 0x00218200  # a full-screen movie p
 MovieCopy              0x00217E28 0x002190E0 0x00218BD0 reviewed=pal  # the movie task's copy of a picture into a texture file's pixels (handle, frame, pixels, flags); PAL: the same prologue; PAL adds a block on its early return
 MovieTaskEnd           0x00218600 0x00219918 0x002193A8 reviewed=pal  # PAL: the same prologue and body
 OpenWindow             0x0026B570 0x0026E948 0x0026E558 reviewed=pal,kor  # opens a window of the menus (a0) unless one is still opening or closing (-1); PAL, KOR: the same body, its base relocated
+GroupFade              0x002A2B50 0x002A6660 0x002A6288 reviewed=pal,kor  # fades a group's volume (a0) from f12 to f13 in a1 frames, the level the game keeps for it (a2) with it; PAL: the same arguments and task table, its task has the fade's start (+0x50) and a level of its own (+0x58), the target at +0x54 for the USA disc's +0x50; KOR: PAL's body, its base relocated
 MwPlyDecoderSettings[] 0x003A8A98 0x003AE030 0x003AE168
 MwPlyCreate            0x003AA698 0x003AFC30 0x003AFD68
 MwPlyDestroy           0x003AAC38 0x003B01D0 0x003B0308
@@ -262,3 +263,4 @@ TextTex2               0x005BE8E8 0x005BC968 0x005BC768  # TEX2_2 by font * 16 +
 IconSt                 0x005BECA0 0x005BCD20 0x005BCB20
 TwoD                   0x005BEDD0 0x005BCE50 0x005BCC50  # +0x4c the 2D texture file, +0x68 the 2D depth
 FillList               0x005BEE80 0x005BCF00 0x005BCD00  # 0x13CCA8's prebuilt full-screen sprites (15 quadwords)
+GroupFadeTasks         0x00616A08 0x00614DA8 0x00614B98  # the running fade's task by group (0x20 of them), 0 for none

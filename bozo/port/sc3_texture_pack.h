@@ -36,12 +36,12 @@ namespace sc3
         // The CALL list entry starting `archiveOffset` bytes into ROOT.OLK, or null; `leafOffset` gets its leaf's.
         const Entry *entryAt(uint64_t archiveOffset, uint64_t *leafOffset = nullptr) const;
         // Where the game holds the leaf of a texture's CALL list: RDRAM, the EE address leaf byte 0 is at, the EE bytes
-        // [lo, hi) that hold what the game read of it, and a frame number (the game's data is compared once a frame).
+        // [lo, hi) that hold what the game read of it, and the frame and upload serials.
         struct GameData
         {
             const uint8_t *rdram = nullptr;
             uint32_t leaf = 0, lo = 0, hi = 0;
-            uint64_t frame = 0;
+            uint64_t frame = 0, upload = 0;
         };
         struct LiveStats
         {
@@ -53,7 +53,7 @@ namespace sc3
         // the game's own: where the game changed it since it read the disc (a palette a colour edit rewrote), the
         // texture is decoded from the game's data instead (kept by content).
         TexturePtr texture(const Entry &entry, uint64_t tex0, uint32_t width, uint32_t height,
-                                                   const GameData *game = nullptr);
+                                                   const GameData *game = nullptr, bool fallback = false);
         LiveStats takeLiveStats();
         // Every key's texture decoded with its pack palette and handed to texture_dump::write (SC3_TEXTURE_EXPORT), none kept.
         void exportAll() const;
@@ -87,7 +87,7 @@ namespace sc3
         };
         struct Live
         {
-            uint64_t frame = ~0ull;
+            uint64_t upload = ~0ull;
             TexturePtr texture;
         };
 

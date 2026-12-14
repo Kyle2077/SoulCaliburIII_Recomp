@@ -1,6 +1,7 @@
 // A rewritten builder's GS draw in the Renderer's terms: the registers it computed become a Material, its sprites and lines
 // triangles.
 #include "sc3_draw.h"
+#include "sc3_wide.h"
 #include "sc3_port.h"
 #include "sc3_texture_dump.h"
 
@@ -8,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <map>
 #include <utility>
 
@@ -85,8 +87,17 @@ namespace sc3::draw
         // The GS fills the pixels whose integer coordinate lies in [x0, x1); the Renderer centres pixel i on it (i - 0.5 to i + 0.5).
         float coveredEdge(float edge) { return std::ceil(edge) - 0.5f; }
 
+        // g_exactEdges (the controller buttons in the Modern interface, setExactEdges): the edge where the rules put it, not
+        // moved to the next whole pixel (made smaller, a button's edge fell between pixels: moved, its ring was cut).
+        bool g_exactEdges = false;
         void toCoveredEdges(float &a, float &b, float &ta, float &tb)
         {
+            if (g_exactEdges)
+            {
+                // Moved as the pixel centres are, its texels with it (read as the rules left them).
+                a -= 0.5f, b -= 0.5f;
+                return;
+            }
             const float a1 = coveredEdge(a), b1 = coveredEdge(b);
             if (a != b)
             {
@@ -185,7 +196,7 @@ namespace sc3::draw
 
         using TexturePtr = std::shared_ptr<const bozo::render::Texture>;
 
-        // A window smaller than the image is an image of its own, kept for the program's life: only then does the GPU's wrap do
+        // A window smaller than the image is an image of its own: only then does the GPU's wrap do
         // what the GS's addressing does.
         TexturePtr windowImage(const TexturePtr &image, const Window &u, const Window &v, uint64_t clamp)
         {
@@ -204,6 +215,14 @@ namespace sc3::draw
             out->key = (image->key * 0x9E3779B97F4A7C15ull) ^ clamp;
             out->asset = image->asset;
             texture_dump::write(*out);
+            // Drop one cache reference per insertion. In-flight draws keep their own.
+            static std::deque<std::pair<uint64_t, uint64_t>> order;
+            if (order.size() == 4096u)
+            {
+                windows.erase(order.front());
+                order.pop_front();
+            }
+            order.push_back(key);
             windows.emplace(key, out);
             return out;
         }
@@ -262,7 +281,9 @@ namespace sc3::draw
         if (m.textured && !gs.texture)
         {
             m.textureFunction = static_cast<Material::TextureFunction>(gs.tex0.tfx);
-            m.textureAlpha = gs.tex0.tcc != 0u && gs.tex0.psm != 1u;
+            // Not CT16's (the knock-out's shock wave reads the frame as the game's 16-bit copy: its alpha bit, set, read as
+            // TEXA's 0x80, full; the window's frame keeps another alpha, low: the wave came out faint).
+            m.textureAlpha = gs.tex0.tcc != 0u && gs.tex0.psm != 1u && gs.tex0.psm != 2u;
             m.nearest = ((gs.tex1 >> 5) & 1u) == 0u;
             m.clampU = m.clampV = true;
             m.tex0 = 0u;
@@ -285,14 +306,20 @@ namespace sc3::draw
         else if (m.textured)
         {
             const TexturePtr image = gs.texture;
-            const uint32_t width = image->width, height = image->height;
+            // A movie pack's picture counts `scale` texels for each of the game's: the window in the game's texels.
+            const uint32_t scale = std::max(1u, gs.textureScale);
+            const uint32_t width = image->width / scale, height = image->height / scale;
             const uint64_t clamp = gs.clamp;
             const Window u = windowOf(static_cast<uint32_t>(clamp & 3u), static_cast<uint32_t>((clamp >> 4) & 0x3FFu), static_cast<uint32_t>((clamp >> 14) & 0x3FFu), width);
             const Window v = windowOf(static_cast<uint32_t>((clamp >> 2) & 3u), static_cast<uint32_t>((clamp >> 24) & 0x3FFu), static_cast<uint32_t>((clamp >> 34) & 0x3FFu), height);
             m.textureFunction = static_cast<Material::TextureFunction>(gs.tex0.tfx);
             m.textureAlpha = gs.tex0.tcc != 0u;
             if (u.size != width || v.size != height)
-                gs.texture = windowImage(image, u, v, clamp);
+            {
+                Window us = u, vs = v;
+                us.first *= scale, us.size *= scale, vs.first *= scale, vs.size *= scale;
+                gs.texture = windowImage(image, us, vs, clamp);
+            }
             m.tex0 = gs.texture->key;
             if (width != 0u && height != 0u)
             {
@@ -363,22 +390,50 @@ namespace sc3::draw
                          ((((((v.rgba >> 16) & 0xFFu) + 1u) >> 1) & 0xFFu) << 16);
     }
 
+    void setExactEdges(bool exact) { g_exactEdges = exact; }
+
     namespace
     {
-        struct KeyedBatch
-        {
-            Material material;
-            std::vector<Vertex> vertices;
-            std::shared_ptr<const bozo::render::Texture> texture;
-            bool secondDepth = false;
-            bool late = false; // drawn after the whole frame (drawLate)
-        };
         std::map<uint64_t, std::vector<KeyedBatch>> g_keyed;
         // The late batches of the frame being drawn, met in its ordering table (the gallery's help band, see drawKeyed).
         std::vector<KeyedBatch> g_late;
         // A film playing (the last frame drawn showed one): its subtitles are drawn over it.
         bool g_film = false;
         bool g_secondDepthMasked = false;
+
+        // Quick saves: a memory card message that only tells (cardMessage) on screen: its box (flat, at 16.19 M) and what
+        // is in it (its words, nearer) not drawn, as long as the box is drawn (its place this frame, the last).
+        struct CardBox
+        {
+            float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+            bool any() const { return x1 > x0; }
+        };
+        bool g_cardTelling = false;
+        uint64_t g_cardFrames = 0, g_cardBoxSeen = 0;
+        CardBox g_cardBoxNow, g_cardBoxBefore;
+
+        bool cardHidden(const GsMaterial &material, const GsVertex *vertices, uint32_t count)
+        {
+            if (!g_cardTelling || !options::quickSaves() || count == 0u || material.sceneSpace || material.frameSource >= 0)
+                return false;
+            float x0 = vertices[0].x, x1 = x0, y0 = vertices[0].y, y1 = y0;
+            uint32_t zBack = vertices[0].z, zFront = zBack;
+            for (uint32_t i = 1; i < count; ++i)
+            {
+                x0 = std::min(x0, vertices[i].x), x1 = std::max(x1, vertices[i].x), y0 = std::min(y0, vertices[i].y), y1 = std::max(y1, vertices[i].y);
+                zBack = std::min(zBack, vertices[i].z), zFront = std::max(zFront, vertices[i].z);
+            }
+            const bool box = material.texture == nullptr && zBack >= 16190000u && zFront < 16200000u;
+            const auto over = [&](const CardBox &b) { return b.any() && x0 < b.x1 + 4.0f && x1 > b.x0 - 4.0f && y0 < b.y1 + 4.0f && y1 > b.y0 - 4.0f; };
+            if (box)
+            {
+                g_cardBoxNow.x0 = std::min(g_cardBoxNow.x0, x0), g_cardBoxNow.x1 = std::max(g_cardBoxNow.x1, x1);
+                g_cardBoxNow.y0 = std::min(g_cardBoxNow.y0, y0), g_cardBoxNow.y1 = std::max(g_cardBoxNow.y1, y1);
+                g_cardBoxSeen = g_cardFrames;
+                return true;
+            }
+            return zBack >= 16190000u && (over(g_cardBoxNow) || over(g_cardBoxBefore));
+        }
 
         bool writesDepth(uint64_t test)
         {
@@ -389,23 +444,38 @@ namespace sc3::draw
     }
 
     void setSecondDepthMasked(bool masked) { g_secondDepthMasked = masked; }
-
-    // sc3_wide.cpp: the 16:9 rules.
-    void wideFrame();
-    void dumpDraw(const GsMaterial &material, const GsVertex *vertices, uint32_t count);
-    bool wideDraw(const GsMaterial &material, GsMaterial &gs, const GsVertex *&vertices, uint32_t count);
+    bool secondDepthOf(const GsMaterial &gs) { return gs.prim.ctxt && writesDepth(gs.testFromTarget ? kTest2 : gs.test); }
+    void keyedPush(uint64_t key, KeyedBatch &&batch) { g_keyed[key].push_back(std::move(batch)); }
+    void keyedTouch(uint64_t key) { g_keyed[key]; }
+    void latePush(const KeyedBatch &batch) { g_late.push_back(batch); }
 
     void frameStart()
     {
         g_secondDepthMasked = false;
-        wideFrame();
+        standard::wideFrame();
+        wide::wideFrame();
+        // Quick saves: the message's box seen in the last frames, else the message is over.
+        ++g_cardFrames;
+        g_cardBoxBefore = g_cardBoxNow, g_cardBoxNow = CardBox{};
+        if (g_cardTelling && g_cardFrames > g_cardBoxSeen + 2u)
+            g_cardTelling = false;
     }
+
+    float cameraZoom() { return twoD::modernUi() ? wide::cameraZoom() : standard::cameraZoom(); }
+    bool dumping2d() { return twoD::modernUi() ? wide::dumping2d() : standard::dumping2d(); }
+    bool versusScreen() { return twoD::modernUi() ? wide::versusScreen() : standard::versusScreen(); }
 
     void drawKeyed(uint64_t key, const GsMaterial &material, const GsVertex *vertices, uint32_t count)
     {
-        if (material.dropped)
+        if (material.dropped || cardHidden(material, vertices, count))
         {
             g_keyed[key];
+            return;
+        }
+        // The Modern interface (an alpha): its own rules and looks (sc3_wide.cpp). Standard: 0.4.2's (sc3_standard.cpp).
+        if (twoD::modernUi())
+        {
+            wide::keyed(key, material, vertices, count);
             return;
         }
         KeyedBatch batch;
@@ -444,9 +514,9 @@ namespace sc3::draw
                 vertices = moved.data();
             }
         }
-        dumpDraw(material, vertices, count);
-        // 16:9 (sc3_wide.cpp): the 2D's rules, and whether it is drawn after the frame (drawLate).
-        bool late = wideDraw(material, gs, vertices, count);
+        standard::dumpDraw(material, vertices, count);
+        // 16:9 (sc3_standard.cpp): the 2D's rules, and whether it is drawn after the frame (drawLate).
+        bool late = standard::wideDraw(material, gs, vertices, count);
         // While a film plays, the words (its subtitles): drawn after the film's picture (drawLate), which the window puts
         // over the frame (the film shook otherwise): they were under it, unseen.
         if (g_film && material.texture && material.frameSource < 0 &&
@@ -511,10 +581,34 @@ namespace sc3::draw
         g_keyed[key].push_back(std::move(batch));
     }
 
-    void setFilm(bool playing) { g_film = playing; }
+    void setFilm(bool playing)
+    {
+        g_film = playing;
+        wide::setFilm(playing);
+    }
+
+    bool cardTells(uint32_t id)
+    {
+        constexpr uint32_t kTelling[] = {0x10u, 0x11u, 0x12u, 0x13u, 0x14u, 0x1Au, 0x1Bu, 0x1Cu, 0x1Du, 0x45u, 0x46u};
+        return std::find(std::begin(kTelling), std::end(kTelling), id) != std::end(kTelling);
+    }
+
+    void cardMessage(uint32_t id, uint32_t)
+    {
+        // Asked for with every message, not telling what it is: the slot's title, Yes and No.
+        if (id == 0x34u || id == 0x35u || id == 0x02u || id == 0x27u || id == 0x28u)
+            return;
+        g_cardTelling = cardTells(id);
+        if (g_cardTelling)
+            g_cardBoxSeen = g_cardFrames;
+    }
+
+    bool cardHiding() { return g_cardTelling && options::quickSaves(); }
 
     void drawLate(bozo::render::Renderer &renderer)
     {
+        if (twoD::modernUi())
+            wide::lateStart();
         // The band first, then its words and buttons over it; with no depth test (a film's picture under them left a
         // depth some of a subtitle's letters failed against: they flickered).
         for (const bool textured : {false, true})
@@ -555,6 +649,11 @@ namespace sc3::draw
                     g_late.push_back(b);
                 else if (!b.vertices.empty())
                 {
+                    if (b.whenDrawn)
+                    {
+                        b.whenDrawn(b.vertices);
+                        b.whenDrawn = nullptr;
+                    }
                     if (b.secondDepth)
                         b.material.depthWrite = !g_secondDepthMasked;
                     if (b.texture)

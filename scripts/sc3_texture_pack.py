@@ -169,8 +169,7 @@ class GsMemory:
 
     def ct32(self, bp, bw, x, y, touched, words=None):
         a = addr32(bp, bw, x, y)
-        e = self.written[a]
-        touched.add(e)
+        touched.update(self.written[a:a + 4])
         if words is not None:
             words.append(self.src[a >> 2])
         return struct.unpack_from('<I', self.mem, a)[0]
@@ -460,7 +459,39 @@ def mip_levels(tex0, tex1, miptbp1, w, h):
     return out
 
 
-def convert_model(d, report, rest=None):
+def extra_textures():
+    """(TEX0, width, height) the game draws from uploads no material of the uploading model selects (another model's
+    parts: Character Creation's items, the character select's and the fights' pieces), noted by the port's detectors
+    ([sc3:missing] 3d) and kept in scripts/sc3_texture_extra.txt: looked for in every list that writes their first
+    texel block (and CLUT block)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sc3_texture_extra.txt')
+    out = set()
+    if os.path.isfile(path):
+        with open(path) as f:
+            for line in f:
+                parts = line.split('#')[0].split()
+                if len(parts) == 3:
+                    out.add((int(parts[0], 16) & TEX0_KEY_MASK, int(parts[1]), int(parts[2])))
+    return out
+
+
+EXTRA_TEXTURES = extra_textures()
+
+
+def written_there(gs, tex0):
+    """Whether a list's uploads wrote the first block of the texture's texels and, indexed, of its CLUT."""
+    psm = (tex0 >> 20) & 0x3F
+    lane = 3 if psm in (PSM_T8H, PSM_T4HL, PSM_T4HH) else 0
+    if not gs.written[(tex0 & 0x3FFF) * 256 + lane]:
+        return False
+    return psm == PSM_CT32 or bool(gs.written[((tex0 >> 37) & 0x3FFF) * 256])
+
+
+# CALL lists have at most 254 entries. Bit 31 marks a key inferred from another model.
+FALLBACK = 1 << 31
+
+
+def convert_model(d, report, rest=None, *, own=None, candidates=()):
     """[(entries, textures, complete)] per CALL list of one model (its addresses are relative to its start), and per
     upload chain no list CALLs (the game CALLs those itself: animated textures), as a list of one entry at its start: entries are the CALL tags' offsets; textures (tex0, w, h, rgba,
     first entry) are those whose texels and CLUT the entries from `first entry` to the list's end all wrote; complete[k]
@@ -469,7 +500,9 @@ def convert_model(d, report, rest=None):
     units = texture_units(d)
     if not units:
         return []
-    materials = sorted(material_textures(d))
+    if own is None:
+        own = material_textures(d)
+    materials = sorted(own)
     out = []
     lists = call_lists(d, units)
     called = {target for entries in lists for _, target in entries if target is not None}
@@ -492,7 +525,11 @@ def convert_model(d, report, rest=None):
             report.append('list %#x: %s' % (entries[0][0], e))
             continue
         textures, reads = [], []
-        for tex0, w, h in materials:
+        extra = sorted(t for t in EXTRA_TEXTURES if t not in own and written_there(gs, t[0]))
+        # A part can use a texture from another model's upload. Keep those as a
+        # last resort, and only when this list supplies every texel and palette word.
+        fallback = {t for t in candidates if t not in own and t not in EXTRA_TEXTURES and written_there(gs, t[0])}
+        for tex0, w, h in materials + extra + sorted(fallback):
             try:
                 psm, texels, palette, touched, palette_src, texel_words = decode(gs, tex0, w, h)
             except Unsupported as e:
@@ -503,7 +540,10 @@ def convert_model(d, report, rest=None):
                 continue
             reads.append((0 in touched, written[0] - 1, written[-1] - 1))
             if 0 not in touched:
-                textures.append((tex0, w, h, psm, texels, palette, written[0] - 1, palette_src, word_runs(texel_words)))
+                first = written[0] - 1
+                if (tex0, w, h) in fallback:
+                    first |= FALLBACK
+                textures.append((tex0, w, h, psm, texels, palette, first, palette_src, word_runs(texel_words)))
         complete = [all(not (last >= k) or (not unwritten and first >= k) for unwritten, first, last in reads)
                     for k in range(len(entries))]
         out.append(([q for q, _ in entries], textures, complete))
@@ -530,10 +570,12 @@ def convert_leaf(d, report):
     the leaf, each texture with the CRC-32 of its texels' upload data as the disc has it."""
     starts = sorted({0} | {q for q in range(0, len(d) - 4, 16) if struct.unpack_from('<I', d, q)[0] == MODEL_MAGIC})
     out = []
-    for i, start in enumerate(starts):
-        end = starts[i + 1] if i + 1 < len(starts) else len(d)
+    spans = list(zip(starts, starts[1:] + [len(d)]))
+    materials = [material_textures(d[start:end]) for start, end in spans]
+    candidates = set().union(*materials) if len(spans) > 1 else set()
+    for (start, end), own in zip(spans, materials):
         model_report = []
-        for calls, textures, complete in convert_model(d[start:end], model_report, d[start:]):
+        for calls, textures, complete in convert_model(d[start:end], model_report, d[start:], own=own, candidates=candidates):
             moved = []
             for tex0, w, h, psm, texels, palette, first, palette_src, runs in textures:
                 palette_src = [NO_SOURCE if s == NO_SOURCE else start + s for s in palette_src]
@@ -559,7 +601,7 @@ def write_keys(path, olk_size, leaves):
 
     "SC3KEYS2", u64 ROOT.OLK size, u32 list count, then per list: u16 name length, name, u64 leaf offset, u32 leaf
     size, u32 entry count, u32 texture count, entries (u32 offset, u32 complete), textures (u64 tex0, u16 width,
-    u16 height, u32 first entry, u32 texel record, u32 palette record, u16 palette entries, u32 texel runs, u32 CRC-32,
+    u16 height, u32 first entry (bit 31: fallback), u32 texel record, u32 palette record, u16 palette entries, u32 texel runs, u32 CRC-32,
     the palette entries' u32 offsets, the runs' u32 offset and u32 bytes)."""
     with open(path + '.tmp', 'wb') as out:
         lists = [(name, offset, size, calls, keys, complete) for name, offset, size, calls, keys, complete in leaves]

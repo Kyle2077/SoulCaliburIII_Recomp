@@ -147,7 +147,7 @@ disc. On 8 threads (Ryzen 7 7800X3D) a build from nothing took 649 s, 550 of the
 same build (its setup step), show the video settings (display mode, frame rate, render scale, texture upscaling) and the
 anti-flicker filter and mip levels on the game's page, and back up the memory cards. A game set up there keeps its saves,
 settings and logs in its own `recompdata` folder, not in `%APPDATA%\SoulCaliburIII_Recomp`: copy `mc0` and `mc1` (`arcade-edition/mc0` and
-`mc1` for the Arcade Edition) across to bring saves from the launcher. The European disc plays in English there; its language is the `SC3_LANGUAGE` variable. Started from
+`mc1` for the Arcade Edition) across to bring saves from the launcher. The European disc's language is the Game tab's "Language" there (F2, kept in `sc3.ini`, English at first). Started from
 RecompLauncher, SC3 Launcher starts a ready game straight away and leaves updates to RecompLauncher.
 
 | Key | |
@@ -194,6 +194,17 @@ boot, kept in `sc3.ini` as `wide_start`) to start in 4:3, or set `SC3_WIDE_START
 Turn it on in the Game tab (F2, kept in `sc3.ini` as `thx_film`) or set `SC3_THX_FILM=1`, which wins over `sc3.ini`
 (`SC3_THX_FILM=0` keeps it off).
 
+**HD movies** (on when there are some): a full-screen movie or a menu's preview with a file in a `movie_pack` folder
+(next to the game's executable or in the user folder, the first of the two that has the file) is played from that
+file, its sound still the disc's. A file is `movie_pack/<index>_<key>.mp4`: H.264, one picture for each of the disc's
+(the same frame rate and length), a full-screen movie at most 4 times the disc's size each way, a preview a whole
+multiple of its size (8 at most). Its colours follow the file's own tags (BT.601 when it has none). A file that does
+not fit is left out, with a line in the log saying why, and the disc's pictures are shown.
+`scripts/sc3_movies_extract.py <disc> <folder>` writes the disc's movies under those names (as `.sfd`) for an upscaler
+to start from, with `movies.txt` listing them. Nothing of the game is in the repository: a pack is the player's own.
+Turn it off in the Game tab (F2, kept in `sc3.ini` as `movie_pack`, from the next movie) or set `SC3_MOVIE_PACK=0`,
+which wins over `sc3.ini`.
+
 **Modern start-up** (off by default): with this game's save on the card, the start screens and the memory card's check
 run hidden and as fast as the PC goes, under a black screen with a spinner and "Loading" (in the game's language on the
 European disc), muted. The Namco logo then shows with the spinner while the game loads its data under it, and a press
@@ -202,12 +213,61 @@ make one); a card screen still up after 1200 frames (a damaged save waiting for 
 Game tab (F2, applies at the next launch, kept in `sc3.ini` as `modern_start`) or set `SC3_MODERN_START=1`, which wins
 over `sc3.ini` (`SC3_MODERN_START=0` keeps it off).
 
-**Cheats** (all off by default, never saved): the Cheats tab (F2) switches them while playing, and the variables below
-turn them on at launch (`sc3-headless` too). **The computer's fighters do nothing** (`SC3_NO_AI=1`): a fighter the
+### Input Assist for Just Frame moves
+
+**Input Assist** widens the input windows for selected **Just Frame (JF)** moves and makes follow-ups
+easier to time on a controller. Turn it on under **F2 → Cheats → Input Assist**. It's off by default,
+takes effect immediately, and is kept in `sc3.ini` as `input_assist`; `SC3_INPUT_ASSIST=1` turns it on at launch and
+wins over `sc3.ini` (`SC3_INPUT_ASSIST=0` keeps it off). It applies to both human players and leaves CPU inputs
+unchanged. The row is there in a game built from the US 1.01 disc only (below the table).
+
+Count the previous button press as frame 0. For example, to get Siegfried's Just Frame `A:A`, tap A,
+release it, then press A again 5–17 frames after the first press. A colon (`:`) marks a Just Frame input.
+A, B, K and G are the in-game attack and guard buttons. Directions use numpad notation
+with the character facing right (`6` forward, `4` back, `2` down).
+
+| Character | Move | With Input Assist |
+| --- | --- | --- |
+| Mitsurugi | `A+B:B` | Press B on frames 30–50 to get the third hit (Just Frame). An early B takes priority over the alternate second strike. |
+| Mitsurugi | `b:A` | Just Frame on frames 1–7. You can press A while holding B. The usual hit and range requirements for the attack throw still apply. A pressed one frame after B now gives this move, not `A+B`: press both on the same frame for `A+B`. |
+| Mitsurugi | `6B:2` | Tap down on frames 1–8 for the Just Frame version. |
+| Mitsurugi | `214A, A A A` | Keep tapping A during Half Moon Death to get the follow-ups. Holding A won't repeat the input. |
+| Taki | `66B:A` | Just Frame on frames 13–17. Normal follow-up on frames 3–12 or 18–19. |
+| Siegfried | `B → 4` | Just Frame on frames 1–6. Normal on frames 7–8. Simultaneous `4B` is unchanged. |
+| Siegfried | `A:A` | Just Frame on frames 5–17. Normal on frames 2–4. Release A between presses. |
+| Siegfried | `agA` | Count A → G and G → A separately. Both gaps must be 1–16 frames. You get the Just Frame version if both are 1–12 frames and the normal version if either is 13–16. |
+
+**Siegfried's `agA`** can still come out after you've recovered from cancelling A with G. If you want a
+separate standing A, wait more than 16 frames after G. Pressing A and G together still gives you a throw.
+
+Input Assist is in builds of the US 1.01 disc (`SLUS-21216`) only, `sc3-headless` included (`SC3_INPUT_ASSIST=1`).
+The European and Korean discs, the Arcade Edition and R-AE have no Input Assist row and keep the game's own timings
+whatever `sc3.ini` or `SC3_INPUT_ASSIST` say, as does a build generated with an externals list of your own
+(`SC3_EXTERNALS`).
+
+To have it, two of the game's functions go through the port on each call. With the row off the moves stay the game's
+own, input for input, but a fight takes about 1 % more CPU time and its timing shifts by a few microseconds, so a
+recorded run no longer matches one of a build without Input Assist sample for sample. For a USA build without it (no
+row, the two functions left as generated code):
+
+```sh
+python3 scripts/sc3_build.py --disc "/path/to/Soulcalibur III (USA).iso" --out ~/sc3-build --no-input-assist
+```
+
+(`-DSC3_INPUT_ASSIST=OFF` when you run CMake yourself.)
+
+### Battle cheats
+
+These are off by default and reset at launch. Use the Cheats tab (F2) to switch them while playing, or set
+the variables below to enable them at launch (also in `sc3-headless`).
+
+**The computer's fighters do nothing** (`SC3_NO_AI=1`): a fighter the
 computer plays has its pad held released, so it stands without attacking or guarding. **Infinite health** and **One-hit
 KO** are by side of the fight, 1P and 2P (`SC3_INFINITE_HEALTH` and `SC3_ONE_HIT_KO`: `1`, `2` or `12`, any other
 value but `0` both): infinite health fills the bar again after each hit (a blow that empties it at once still ends the
-round); one-hit KO holds the bar at 1 of 240, so the first hit ends the round. A round won by Perfect with them:
+round); one-hit KO holds the bar at 1 of 240, so the first hit ends the round. **Send back** (`SC3_SEND_BACK`, by
+side too): that side cannot lose a round, its ring out is counted as the opponent's and a hit it takes knocks the
+opponent out. With both sides on (`12`), the first side whose round would end wins it. A round won by Perfect with them:
 `reference/cheats/perfect.sh` (reference/README.md).
 
 ### Saves, settings and logs
@@ -288,7 +348,7 @@ mid-run.
 | `SC3_TEXTURE_DUMP=<folder>` | Each texture the game decodes written once to the folder as `<identity>.png`, the name the `texture_pack` folder takes: a start for a texture pack. Names already there are skipped, so the folder fills over several sessions |
 | `SC3_TEXTURE_EXPORT=1` | With `SC3_TEXTURE_DUMP`: every texture of the packs written at start, without playing (the 3D pack's in `3d/`, the 2D pack's pages in `2d/`) |
 | `SC3_SYMBOL_MAP`, `SC3_ISO` | The symbol map, the disc image |
-| `SC3_LANGUAGE=en\|fr\|de\|es\|it` | The European disc's language (the console setting it reads); English when unset |
+| `SC3_LANGUAGE=en\|fr\|de\|es\|it` | The European disc's language (the console setting it reads). Set, it wins over the Game tab's "Language" (F2, kept in `sc3.ini`, at the next launch): SC3 Launcher sets it to the language chosen in its settings. Unset, the Game tab's, else `SC3_LANGUAGE_DEFAULT` (SC3 Launcher sets it to the system's language), else English |
 | `SC3_BUTTONS=auto\|playstation\|xbox\|switch\|game` | (Also the Game tab's "Buttons on screen", F2, kept in `sc3.ini`.) The controller's buttons on screen, in HD: the first controller's kind (`auto`, the default; PlayStation's when it is none of the three), one of the three, or the game's own (`game`) |
 | `SC3_NO_MOVIES=1` | Skip the one-shot movies (menu preview loops still play) |
 | `SC3_NO_DEFLICKER=1` | The anti-flicker filter off (overrides `sc3.ini`'s `deflicker`) |
@@ -296,14 +356,22 @@ mid-run.
 | `SC3_PAL_DIALOG=1` | The European disc asks for PAL50 or PAL60 at boot (overrides `sc3.ini`'s `pal_dialog`; by default it starts in PAL60) |
 | `SC3_MODERN_START=1` | The start-up loading screen: with this game's save on the card, its memory card screens hidden under a spinner, the logos passed at a press once the game has loaded (overrides `sc3.ini`'s `modern_start`; by default the game's own start-up) |
 | `SC3_THX_FILM=1` | The THX film after the logos at start-up plays (overrides `sc3.ini`'s `thx_film`; by default it is left out) |
+| `SC3_MOVIE_VOLUME=0..100` | The movies' sound in percent (also the Game tab's "Movie volume", F2, kept in `sc3.ini` as `movie_volume`; 100 by default, as the game has it) |
+| `SC3_QUICK_SAVES=1` | R-AE builds: the memory card's messages that only tell (checking, loading, saving) not shown, not waited on, silent, a "Please wait" box instead; its questions and errors as the game has them (overrides `sc3.ini`'s `quick_saves`, also the Game tab's "Quick saves"; off by default) |
+| `SC3_MOVIE_PACK=0` | The disc's movies even when `movie_pack/` has HD ones (overrides `sc3.ini`'s `movie_pack`) |
 | `SC3_NO_AI=1` | (Also the Cheats tab, F2, not saved.) The computer's fighters do nothing: their pad held released (the attract mode's demo fights too) |
 | `SC3_INFINITE_HEALTH=1\|2\|12` | (Also the Cheats tab.) That side's health filled again after each hit: `1` the 1P side, `2` the 2P side, `12` both |
 | `SC3_ONE_HIT_KO=1\|2\|12` | (Also the Cheats tab.) That side's health held at 1 of 240: the first hit it takes ends the round |
+| `SC3_SEND_BACK=1\|2\|12` | (Also the Cheats tab.) That side sends back what would end its round: its ring out is counted as the opponent's, a hit it takes knocks the opponent out; with `12`, the first side whose round would end wins it |
 | `SC3_CHEATS_LOG=1` | Each fighter's health, as each frame end finds it, in the log whenever it changes in a fight (`[sc3:cheats]`) |
+| `SC3_INPUT_ASSIST=1` | USA builds: Input Assist on at launch (also the Cheats tab, F2; overrides `sc3.ini`'s `input_assist`) |
+| `SC3_ASSIST_LOG=1` | USA builds: each action a fighter starts and each of the game's input tests Input Assist answered in its place, in the log (`[sc3:assist]`) |
 | `SC3_WIDE_START=0` | The game starts in its 4:3 setting until a save is loaded (overrides `sc3.ini`'s `wide_start`; by default the console is set to 16:9) |
 | `SC3_WIDE_2D=0..1` | (Also the Game tab's "2D at its own proportions", F2, kept in `sc3.ini`.) In the game's 16:9 setting, the 2D (menus, the fight's bars, help lines) brought back towards its own proportions, screen by screen: `0` left stretched (default), `1` its 4:3 shape; full-screen pictures stay stretched. Nothing in 4:3 |
+| `SC3_INTERFACE=modern\|standard` | (Also the Game tab's "Interface", F2, kept in `sc3.ini` as `interface`.) `standard` (default): the game as the options above have it. `modern`: the Modern interface, an alpha still being tested (please do not report its bugs yet): in the game's 16:9 setting, the 2D at its own proportions whatever `SC3_WIDE_2D` says, placed for 16:9 screen by screen, and the port's retouches (help bands, Chronicles, title screen, move list, the mode menu). Nothing in 4:3 |
+| `SC3_TTF_FONTS=1` | (Also the Game tab's "Modern fonts", F2, kept in `sc3.ini` as `ttf_fonts`.) With the Modern interface only, and not with the Korean disc (Latin fonts), an alpha too: the menus', the help's and the fights' letters drawn with EB Garamond, BIZ UDPMincho and Della Respira, and the round markers as circles. The pictures of the big titles it has drawn are listed in the user folder's `fonts_seen.txt`, to make them ahead at the next launch |
 | `SC3_WIDE_ZOOM=1..1.333` | (Also the Game tab's "Fight zoom", F2, on: 1.1, kept in `sc3.ini`.) In the game's 16:9 setting, the camera framed closer in a fight once the bars are on (eased in over half a second): `1` none (default). Nothing in 4:3 |
-| `SC3_2D_DUMP=1` | Every 2D draw and mesh of one frame, two seconds into each scene, in the log (place, size, depth, texture): what the 16:9 rules for a screen are made from (diagnostic) |
+| `SC3_2D_DUMP=1` | Every 2D draw and mesh of one frame, two seconds into each scene, in the log (place, size, depth, texture): what the 16:9 rules for a screen are made from (diagnostic). With the Modern interface: one frame each time a file named `draws.txt` appears in the current folder (its first word names the dump; the file is removed), and each text the game draws from its font pages, once (`[sc3:letters]`) |
 | `SC3_NATIVE_2D=0`, `SC3_NATIVE_MESHES=0` | That layer's hooks not installed: nothing of it is drawn (diagnostic) |
 | `SC3_HOLD_FRAMES=n,...` | The game stands 1 s at the end of those frames, so a capture by frame (`--capture-frames`) has that frame's picture |
 | `SC3_HIDE_EE=<addr>,...`, `SC3_HIDE_TBP=<tbp>,...` | Leave out the draws of those builders, or of textures at those pages (diagnostic) |
@@ -386,5 +454,13 @@ repository. Never commit or redistribute it.
   launcher and release pattern this port follows.
 - The earlier build used [PS2Recomp](https://github.com/ran-j/PS2Recomp) by ran-j and contributors, through
   [TheBozos/PS2Recomp](https://github.com/TheBozos/PS2Recomp).
+- The Modern fonts (an option, off by default) are drawn with three fonts under the
+  [SIL Open Font License 1.1](https://openfontlicense.org), embedded in the game with their licences in
+  `bozo/port/third_party/fonts/`: [EB Garamond](https://github.com/octaviopardo/EBGaramond12) (© 2017 The EB Garamond
+  Project Authors; its 600 weight, the menus' characters only), [BIZ UDPMincho](https://github.com/googlefonts/morisawa-biz-ud-mincho)
+  (© 2022 The BIZ UDMincho Project Authors; its Latin characters only) and Della Respira (© 2011-2012 Nathan Willis,
+  with Reserved Font Name "Della Respira"; as it is for the fights' timer, and a modified copy named "SC3 Titres", two
+  glyphs redrawn, for the big titles). They are read with [stb_truetype](https://github.com/nothings/stb) 1.28 by Sean
+  Barrett and contributors (public domain or MIT, `bozo/port/third_party/stb_truetype.h`).
 - The controller buttons (`SC3_BUTTONS`): [Input Prompts](https://kenney.nl/assets/input-prompts) by Kenney (CC0).
 - *Soulcalibur III* © Bandai Namco Entertainment, developed by Project Soul. This is an unofficial fan project, not affiliated with or endorsed by them.

@@ -5,6 +5,77 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Added
+- USA disc, Cheats tab (F2): **Input Assist** (#114, by Kyle2077), off by default: wider input windows for some of
+  Mitsurugi's, Taki's and Siegfried's Just Frame moves and follow-ups (the README has the table), for the pads'
+  fighters only, the computer's left alone. Kept in `sc3.ini` as `input_assist`; `SC3_INPUT_ASSIST=1` overrides it,
+  in `sc3-headless` too. The other discs have no such row and keep the game's own timings. Its two hooks shift a USA
+  fight's timing by a few microseconds even with the row off (the moves are unchanged); `sc3_build.py
+  --no-input-assist` builds without them.
+- Game tab (F2): **Interface**, Standard or **Modern (alpha)**, by RogerBytes (#110). Modern is an alpha, still being
+  tested: please do not report its bugs yet. With the game's 16:9 setting it draws the menus, the HUD and the buttons
+  at their own shape and placed for 16:9, with the port's retouches: help bands all alike, the Chronicles' screens, the
+  title screen's band, the move list, the mode menu. Kept in `sc3.ini` as `interface`; `SC3_INTERFACE=modern`
+  overrides it. Standard is the game as 0.4.2 draws it, and **2D at its own proportions** (`wide_2d`) keeps its meaning
+  there: nothing changes for a player who does not choose Modern.
+- Game tab (F2), with the Modern interface: **Modern fonts (alpha)**, the menus', the help's and the fights' letters
+  drawn with EB Garamond, BIZ UDPMincho and Della Respira (SIL Open Font License, the licences in
+  `bozo/port/third_party/fonts/`), and the round markers as circles. Kept in `sc3.ini` as `ttf_fonts`;
+  `SC3_TTF_FONTS=1` overrides it.
+
+## [0.4.2] - 2026-12-13
+
+### Added
+- *Soulcalibur III: Resurrected Arcade Edition* (R-AE) v0.2 and v0.3a, Zephix's fan mod of the European disc, from an
+  image of it you provide: built with the European disc's tables plus the code the mod adds. Both v0.2 releases are
+  accepted (#113), as is the disc that boots `SCES_533.13`. Its memory cards are in `resurrected-arcade-edition/` in
+  the user folder, and RecompLauncher keeps them with the other saves.
+- **HD movies** (#55): a full-screen movie or a menu's preview with a file in a `movie_pack` folder (next to the game's
+  executable or in the user folder) is played from that file, its sound still the disc's. A file is
+  `movie_pack/<index>_<key>.mp4`, H.264, with the disc movie's frame rate and length;
+  `scripts/sc3_movies_extract.py <disc> <folder>` writes the disc's movies under those names for an upscaler to start
+  from. A file that does not fit is left out, with a line in the log saying why, and the disc's pictures are shown. The
+  Game tab (F2) has **HD movies** to turn it off (`movie_pack` in `sc3.ini`; `SC3_MOVIE_PACK=0` overrides it).
+- Game tab (F2), European disc: **Language** (English, French, German, Spanish, Italian), kept in `sc3.ini` and applied
+  at the next launch. A language picked in SC3 Launcher still decides, and the row then says so; with none picked there,
+  the system's language is only the default. `SC3_LANGUAGE` still overrides it.
+- Game tab (F2): **Movie volume**, 0 to 100 %, applied at once (`movie_volume` in `sc3.ini`; `SC3_MOVIE_VOLUME`
+  overrides it).
+- R-AE, Game tab (F2): **Quick saves**, off by default (`quick_saves` in `sc3.ini`; `SC3_QUICK_SAVES=1` overrides it):
+  the memory card's messages that only tell (checking, loading, saving) are not waited on and make no sound, a
+  "Please wait" box shown instead. Its questions and errors stay as the game has them.
+- Cheats tab (F2): **Send back**, by side (`SC3_SEND_BACK=1`, `2` or `12`): that side cannot lose a round, its ring out
+  counted as the opponent's and a hit it takes knocking the opponent out. With both sides on, the first side whose
+  round would end wins it.
+- Video tab (F2): **VSync**, on by default except in a Wayland session (BozoEngine 0.7.58).
+
+### Changed
+- BozoEngine 0.7.58 instead of 0.7.52: the settings window (F2) is redrawn for a controller (its sections on the left,
+  the Controls split between the controller and the keyboard and mouse), and a Switch Pro controller's or a Joy-Con
+  pair's buttons are named as Nintendo prints them. The Game and Cheats tabs are drawn as its rows: each setting's
+  name and what it does on the left, its switch on the right, each cheat's sides on its own row.
+- A fight's frames stay on schedule: it ran at 59 frames a second where the game asks 59.94, a picture shown twice one
+  to four times a second. The start-up screens hidden under the loading screen no longer wait for their real time
+  (about 6 s).
+- Modern start-up: the intro film starts 1.5 s in the first time it plays, its opening black left out.
+- European disc and R-AE: the screen position page (a CRT's setting) holds its values at 0 and its help line says it is
+  off on a PC, since moving the picture only pushed it off the window.
+
+### Fixed
+- Moving quickly through the stage select left the stage's ambient sound at the wrong level in the fight and until
+  the game was restarted: far too loud on the USA disc, all but silent on the European one. Each preview's fade-in
+  started over from the level the previous one had reached, so the level grew or shrank with every move (#115).
+- Films: their subtitles are drawn over the picture and no longer flicker (#69).
+- Films: no zoom in and out as a film lights up from black (the opening film, the Chronicles of the Sword's); in 4:3 the
+  whole picture with its bands; the Chronicles of the Sword's film no longer blinks black.
+- The knock-out's shock wave, the rings that pull the picture out of shape about the last blow, is drawn.
+- The sun's flare no longer comes and goes over far scenery (the sea's glitter, clouds).
+- Textures that were missing in Character Creation's items and in pieces of the character select and the fights are
+  drawn. The texture pack is rebuilt by the next **Prepare the game**.
+- The announcer's "Perfect" played as a beep in some fights.
+- A screen wipe showed thin stripes of the screen under it across its black.
+- R-AE: Astaroth's 8th costume no longer crashes the character select.
+
 ## [0.4.1] - 2026-12-10
 
 ### Fixed

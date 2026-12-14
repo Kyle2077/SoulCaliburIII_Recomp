@@ -1,4 +1,5 @@
 #include "sc3_texture_pack.h"
+#include "sc3_crc32.h"
 #include "sc3_texture_dump.h"
 
 
@@ -19,40 +20,6 @@ namespace sc3
                                       (0x3FFFull << 37) | (0xFull << 51) | (1ull << 55) | (0x1Full << 56);
         constexpr uint32_t kNoPalette = 0xFFFFFFFFu;
         constexpr uint32_t kNoSource = 0xFFFFFFFFu;
-
-        // zlib's CRC-32 (the converter's zlib.crc32), slicing by 4.
-        struct Crc32
-        {
-            uint32_t table[4][256];
-            Crc32()
-            {
-                for (uint32_t i = 0; i < 256u; ++i)
-                {
-                    uint32_t c = i;
-                    for (int k = 0; k < 8; ++k)
-                        c = (c & 1u) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-                    table[0][i] = c;
-                }
-                for (uint32_t i = 0; i < 256u; ++i)
-                    for (int t = 1; t < 4; ++t)
-                        table[t][i] = (table[t - 1][i] >> 8) ^ table[0][table[t - 1][i] & 0xFFu];
-            }
-            uint32_t operator()(uint32_t crc, const uint8_t *data, size_t size) const
-            {
-                crc = ~crc;
-                for (; size >= 4u; size -= 4u, data += 4)
-                {
-                    uint32_t word;
-                    std::memcpy(&word, data, 4);
-                    crc ^= word;
-                    crc = table[3][crc & 0xFFu] ^ table[2][(crc >> 8) & 0xFFu] ^ table[1][(crc >> 16) & 0xFFu] ^ table[0][crc >> 24];
-                }
-                for (; size; --size, ++data)
-                    crc = table[0][(crc ^ *data) & 0xFFu] ^ (crc >> 8);
-                return ~crc;
-            }
-        };
-        const Crc32 kCrc32;
 
         template <typename T>
         bool read(std::ifstream &file, T &out)
@@ -91,7 +58,7 @@ namespace sc3
         if (!file || std::memcmp(magic, texture_keys::kMagic, 8) != 0 || !texture_keys::read(file, archiveSize) ||
             !texture_keys::read(file, lists))
         {
-            std::fprintf(stderr, "[sc3] texture pack: %s is not an SC3KEYS1 index\n", path.c_str());
+            std::fprintf(stderr, "[sc3] texture pack: %s is not an SC3KEYS2 index\n", path.c_str());
             return false;
         }
         std::map<uint64_t, Leaf> leaves;
@@ -207,10 +174,10 @@ namespace sc3
     TexturePtr TextureKeys::live(const List &list, const Key &key, const GameData &game)
     {
         Live &live = m_live[{&key, game.leaf}];
-        if (live.frame == game.frame)
+        if (live.upload == game.upload)
             return live.texture;
-        const bool texelsDue = live.frame == ~0ull || ((game.frame + texture_keys::stableId(list, key)) & 7u) == 0u;
-        live.frame = game.frame;
+        const bool texelsDue = live.upload == ~0ull || ((game.frame + texture_keys::stableId(list, key)) & 7u) == 0u;
+        live.upload = game.upload;
         ++m_liveStats.checked;
         const auto at = [&](uint32_t offset, uint32_t bytes) -> const uint8_t *
         {
@@ -248,7 +215,7 @@ namespace sc3
                 outside = true;
                 break;
             }
-            crc = texture_keys::kCrc32(crc, data, bytes);
+            crc = kCrc32(crc, data, bytes);
             m_liveStats.bytes += bytes;
         }
         m_liveStats.outside += outside ? 1u : 0u;
@@ -257,7 +224,7 @@ namespace sc3
         if (!paletteChanged)
             return live.texture = decoded(list, key);
         ++m_liveStats.palettes;
-        uint64_t id = (static_cast<uint64_t>(texture_keys::kCrc32(0u, reinterpret_cast<const uint8_t *>(palette), sizeof(palette))) << 32) ^
+        uint64_t id = (static_cast<uint64_t>(kCrc32(0u, reinterpret_cast<const uint8_t *>(palette), sizeof(palette))) << 32) ^
                       texture_keys::stableId(list, key);
         id = (id ^ (id >> 30)) * 0xBF58476D1CE4E5B9ull;
         id = (id ^ (id >> 27)) * 0x94D049BB133111EBull;
@@ -296,6 +263,7 @@ namespace sc3
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_live.clear();
+        m_changed.clear();
     }
 
     TextureKeys::LiveStats TextureKeys::takeLiveStats()
@@ -307,7 +275,7 @@ namespace sc3
     }
 
     TexturePtr TextureKeys::texture(const Entry &entry, uint64_t tex0, uint32_t width, uint32_t height,
-                                                            const GameData *game)
+                                                            const GameData *game, bool fallback)
     {
         const List &list = *entry.list;
         if (!list.records)
@@ -316,8 +284,22 @@ namespace sc3
         for (auto it = first; it != last; ++it)
         {
             const Key &key = list.keys[it->second];
-            if (key.firstEntry < entry.index || key.texels >= list.records->size())
+            constexpr uint32_t inferred = 1u << 31;
+            if (key.tex0 != (tex0 & texture_keys::kTex0Key) || key.width != width || key.height != height ||
+                bool(key.firstEntry & inferred) != fallback || (key.firstEntry & ~inferred) < entry.index ||
+                key.texels >= list.records->size())
                 continue;
+            if (fallback)
+            {
+                const uint32_t psm = (*list.records)[key.texels].psm;
+                if (bozo::render::packs::psmIndexed(psm))
+                {
+                    const unsigned colours = bozo::render::packs::psmEightBit(psm) ? 256u : 16u;
+                    if (key.paletteEntries != colours || key.palette >= list.records->size() ||
+                        (*list.records)[key.palette].texels.size() < colours * 4u)
+                        continue;
+                }
+            }
             std::lock_guard<std::mutex> lock(m_mutex);
             return game ? live(list, key, *game) : decoded(list, key);
         }

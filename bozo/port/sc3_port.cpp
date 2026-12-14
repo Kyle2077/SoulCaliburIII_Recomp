@@ -7,6 +7,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
+
+#ifdef SC3_INPUT_ASSIST
+namespace sc3::assist
+{
+    void install(Registry &runtime);
+}
+#endif
 
 namespace sc3::rae
 {
@@ -28,6 +36,9 @@ namespace
         sc3::movies::install(runtime);
         sc3::audio::install(runtime);
         sc3::cheats::install(runtime);
+#ifdef SC3_INPUT_ASSIST
+        sc3::assist::install(runtime);
+#endif
         sc3::tutorial::install(runtime);
         sc3::rae::install(runtime);
     }
@@ -40,8 +51,9 @@ void sc3::applyLanguage(PS2Runtime *runtime)
         const char *code;
         uint32_t osd;
     } kLanguages[] = {{"en", 1u}, {"fr", 2u}, {"es", 3u}, {"de", 4u}, {"it", 5u}};
-    const char *wanted = std::getenv("SC3_LANGUAGE");
-    if (wanted == nullptr || *wanted == '\0')
+    const std::string chosen = options::language();
+    const char *wanted = chosen.c_str();
+    if (*wanted == '\0')
         return;
     for (const auto &language : kLanguages)
         if (std::strcmp(wanted, language.code) == 0)
@@ -50,7 +62,7 @@ void sc3::applyLanguage(PS2Runtime *runtime)
             osd = (osd & ~(0x1Fu << 16)) | (language.osd << 16);
             return;
         }
-    std::fprintf(stderr, "[sc3] SC3_LANGUAGE=%s: not en, fr, de, es or it; the console's language stays\n", wanted);
+    std::fprintf(stderr, "[sc3] language %s: not en, fr, de, es or it; the console's language stays\n", wanted);
 }
 
 // The console's screen type, bits 1-2 of its configuration (sceScfGetAspect: 0 4:3, 2 16:9). The game takes its 16:9 setting

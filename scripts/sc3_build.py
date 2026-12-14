@@ -500,7 +500,7 @@ class Build:
         if step == 'extract':
             return fingerprint(prev('verify'), DISC_FILES, self.game)
         if step == 'configure':
-            return fingerprint(self.find_toolchain(), a.build_type, a.debug_info, a.fetch_cache, self.ffmpeg_root,
+            return fingerprint(self.find_toolchain(), a.build_type, a.debug_info, a.no_input_assist, a.fetch_cache, self.ffmpeg_root,
                                self.toolchain_key(), cmake_rc_flags(), ROOT, ENGINE, sys.executable, prev('extract'),
                                [file_stamp(os.path.join(ROOT, p)) for p in ('CMakeLists.txt', 'cmake/bozo.cmake', 'cmake/sc3_audio.cmake')])
         if step == 'tools':
@@ -515,7 +515,7 @@ class Build:
                                 ('sc3_overrides_list.py', 'sc3_externals_all_transfers.py', 'sc3_region_map.py')])
         if step == 'packs':
             return fingerprint(prev('configure'),
-                               [file_stamp(os.path.join(ROOT, 'scripts', t)) for t in PACK_SCRIPTS + ('sc3_region_map.py',)],
+                               [file_stamp(os.path.join(ROOT, 'scripts', t)) for t in PACK_SCRIPTS + ('sc3_region_map.py', 'sc3_texture_extra.txt')],
                                file_stamp(os.path.join(ROOT, 'bozo', 'port', 'sc3_addresses.txt')),
                                tree_stamp(os.path.join(ENGINE, 'tools', 'native_pack'), ('.py',)))
         if step == 'compile':
@@ -760,7 +760,7 @@ class Build:
         cmd = [self.tool('cmake'), '-S', ROOT, '-B', self.cmake_build, '-G', 'Ninja',
                '-DCMAKE_BUILD_TYPE=' + self.args.build_type,
                '-DBOZO_ENGINE_DIR=' + fwd(ENGINE),
-               '-DSC3_WINDOW=ON', '-DSC3_NATIVE_SOUND=ON',
+               '-DSC3_WINDOW=ON', '-DSC3_NATIVE_SOUND=ON', '-DSC3_INPUT_ASSIST=' + ('OFF' if self.args.no_input_assist else 'ON'),
                '-DSC3_ELF=' + fwd(self.elf()), '-DSC3_DISC_DIR=' + fwd(self.disc_dir),
                '-DSC3_IRX_DIR=' + fwd(os.path.join(self.disc_dir, 'IRX')), '-DSC3_ISO=',
                '-DBOZO_BUILD_TOOLS=OFF', '-DBUILD_TESTING=OFF', '-DSC3_GUI_SUBSYSTEM=ON',
@@ -1093,6 +1093,8 @@ def main():
     ap.add_argument('--build-type', default='Release', choices=['Release', 'RelWithDebInfo', 'Debug'])
     ap.add_argument('--debug-info', choices=['yes', 'no'], help='debug information in the game (default: no with '
                     'the build kit, a player build; yes without it)')
+    ap.add_argument('--no-input-assist', action='store_true', help='the USA 1.01 disc: build without Input Assist '
+                    '(the Cheats tab\'s wider input windows) and its two hooks (cmake/bozo.cmake\'s SC3_INPUT_ASSIST)')
     ap.add_argument('--jobs', type=int, default=os.cpu_count() or 4)
     ap.add_argument('--redo', choices=STEPS, help='run this step and the ones after it again')
     ap.add_argument('--stop-after', choices=STEPS, help='stop once this step is done')

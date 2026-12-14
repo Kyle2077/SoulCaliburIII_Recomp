@@ -2,7 +2,15 @@
 // Sofdec's own player is never started: full-screen ones are drawn in the frame where the game draws them (0x217458) and
 // held as the renderer's backdrop for frames with no kick, smaller ones (menu previews) a picture the 2D builders ask for by
 // handle, their ADX soundtracks go to the mixer through the port's PCM stream. Any other start reports its end straight away.
+// A movie the player's movie pack has (movie_pack/<index>_<key>.mp4 beside the executable or in the user folder,
+// scripts/sc3_movies_extract.py) shows that file's pictures instead, one for each of the disc's, its sound the disc's: a
+// full-screen one any size, a texture one (the menus' previews, a mask movie's alpha in its bottom half) a whole number of
+// times the disc's size each way, the 2D drawing it where the game's texture is (twoD's scale).
+#include "sc3_crc32.h"
 #include "sc3_draw.h"
+#include "sc3_film.h"
+#include "sc3_movie_pack.h"
+
 
 #include "bozo/audio/port_stream.h"
 #include "bozo/libs/cd.h"
@@ -19,10 +27,13 @@
 #include <condition_variable>
 #include <cstdio>
 #include <deque>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 extern "C"
@@ -58,6 +69,8 @@ namespace sc3::movies
             return word;
         }
 
+        void stopPlayer(uint32_t handle);
+
         // The task's end leaves the job it runs for marked playing unless the job is released here.
         void taskEndReleasesJob(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
@@ -65,6 +78,9 @@ namespace sc3::movies
             if (movieState && readWord(runtime, movieState + 8u) == getRegU32(ctx, 4))
                 if (uint8_t *p = runtime->memory.hostPointer(movieState + 8u, 4))
                     std::memset(p, 0, 4);
+            // MovieTaskEnd releases the player's handle at job + 0x58. Retire its backdrop before guest cleanup can yield.
+            if (const uint32_t job = getRegU32(ctx, 4))
+                stopPlayer(readWord(runtime, job + 0x58u));
             fn::MovieTaskEnd(rdram, ctx, runtime);
         }
 
@@ -81,70 +97,197 @@ namespace sc3::movies
         constexpr uint32_t kFullScreenWidth = 512u;
         constexpr uint64_t kBackdropKey = 0x5C3B4C4Bu;
         constexpr double kPictureTime = 1001.0 / 30000.0;
+        constexpr uint32_t kIntroSkipPictures = 45u; // 1.5 s: the intro film's opening black (modern start-up)
         constexpr uint32_t kSector = 2048u;
 
         struct Picture
         {
             double time = 0.0;
-            uint32_t width = 0, height = 0;
+            uint32_t width = 0, height = 0;         // the picture's
+            uint32_t gameWidth = 0, gameHeight = 0; // the disc's picture's, what the game is told
             std::vector<uint8_t> rgba;
         };
 
-        // The full-screen film's black bands: the rows dark in every picture shown since the film began (an all-dark
-        // picture, a fade, tells nothing). With the game's 16:9 setting on, the film is shown without them, enlarged in
-        // proportion about its centre, its sides cut (which also hides the shaking columns at the left edge of the films'
-        // pictures); in 4:3 it keeps them.
-        struct FilmBands
+        std::mutex g_packMutex;
+        std::vector<std::filesystem::path> g_packParents;
+
+        // The movie_pack folders there are, in the order given to setPackFolders; none with the HD movies off.
+        std::vector<std::filesystem::path> moviePackFolders()
         {
-            uint32_t width = 0, height = 0, top = 0, bottom = 0; // bottom: past the last lit row
-            bool lit = false;
-
-            void see(const std::vector<uint32_t> &rgba, uint32_t w, uint32_t h)
+            std::vector<std::filesystem::path> folders;
+            if (!options::moviePack())
+                return folders;
+            std::vector<std::filesystem::path> parents;
             {
-                if (w != width || h != height)
-                    *this = FilmBands{}, width = w, height = h;
-                if (rgba.size() < static_cast<size_t>(w) * h)
-                    return;
-                const auto rowLit = [&](uint32_t y)
-                {
-                    const uint32_t *row = rgba.data() + static_cast<size_t>(y) * w;
-                    for (uint32_t x = 0; x < w; ++x)
-                        if ((row[x] & 0xFFu) > 40u || ((row[x] >> 8) & 0xFFu) > 40u || ((row[x] >> 16) & 0xFFu) > 40u)
-                            return true;
-                    return false;
-                };
-                uint32_t first = 0;
-                while (first < h && !rowLit(first))
-                    ++first;
-                if (first == h)
-                    return;
-                uint32_t end = h;
-                while (end > first && !rowLit(end - 1u))
-                    --end;
-                if (!lit)
-                    top = first, bottom = end, lit = true;
-                else
-                    top = std::min(top, first), bottom = std::max(bottom, end);
+                std::lock_guard<std::mutex> lock(g_packMutex);
+                parents = g_packParents;
             }
+            std::error_code ec;
+            for (const std::filesystem::path &folder : parents)
+                if (!folder.empty() && std::filesystem::is_directory(folder / "movie_pack", ec))
+                    folders.push_back(folder / "movie_pack");
+            return folders;
+        }
 
-            // u0 v0 u1 v1; only bands of at most 15 % in all are left out (a title lit in a strip stays whole).
-            void view(float out[4], bool wide) const
+        double pictureRate(const AVStream *stream)
+        {
+            const AVRational rate = stream->avg_frame_rate.num > 0 && stream->avg_frame_rate.den > 0 ? stream->avg_frame_rate : stream->r_frame_rate;
+            return rate.num > 0 && rate.den > 0 ? av_q2d(rate) : 0.0;
+        }
+
+        // In seconds, 0 when FFmpeg does not know it.
+        double length(const AVFormatContext *format, const AVStream *stream)
+        {
+            if (stream->duration != AV_NOPTS_VALUE && stream->duration > 0)
+                return static_cast<double>(stream->duration) * av_q2d(stream->time_base);
+            return format->duration != AV_NOPTS_VALUE && format->duration > 0 ? static_cast<double>(format->duration) / AV_TIME_BASE : 0.0;
+        }
+
+        // The movie pack's file, read through its own I/O (the kit's FFmpeg has no file protocol).
+        struct PackFile
+        {
+            std::FILE *file = nullptr;
+
+            bool open(const std::filesystem::path &path)
             {
-                out[0] = 0.0f, out[1] = 0.0f, out[2] = 1.0f, out[3] = 1.0f;
-                if (!wide || !lit || bottom <= top || height == 0u || static_cast<float>(bottom - top) < static_cast<float>(height) * 0.85f)
-                    return;
-                out[1] = static_cast<float>(top) / static_cast<float>(height);
-                out[3] = static_cast<float>(bottom) / static_cast<float>(height);
-                const float half = 0.5f * (out[3] - out[1]);
-                out[0] = 0.5f - half;
-                out[2] = 0.5f + half;
+#ifdef _WIN32
+                file = _wfopen(path.c_str(), L"rb");
+#else
+                file = std::fopen(path.c_str(), "rb");
+#endif
+                return file != nullptr;
+            }
+            ~PackFile()
+            {
+                if (file)
+                    std::fclose(file);
+            }
+            static int read(void *opaque, uint8_t *buffer, int size)
+            {
+                const size_t got = std::fread(buffer, 1, static_cast<size_t>(size), static_cast<PackFile *>(opaque)->file);
+                return got == 0u ? AVERROR_EOF : static_cast<int>(got);
+            }
+            static int64_t seek(void *opaque, int64_t offset, int whence)
+            {
+                std::FILE *f = static_cast<PackFile *>(opaque)->file;
+                if (whence == AVSEEK_SIZE)
+                {
+                    const int64_t at = tellAt(f);
+                    std::fseek(f, 0, SEEK_END);
+                    const int64_t size = tellAt(f);
+                    seekTo(f, at, SEEK_SET);
+                    return size;
+                }
+                return seekTo(f, offset, whence & ~AVSEEK_FORCE) == 0 ? tellAt(f) : -1;
+            }
+            static int64_t tellAt(std::FILE *f)
+            {
+#ifdef _WIN32
+                return _ftelli64(f);
+#else
+                return ftello(f);
+#endif
+            }
+            static int seekTo(std::FILE *f, int64_t offset, int whence)
+            {
+#ifdef _WIN32
+                return _fseeki64(f, offset, whence);
+#else
+                return fseeko(f, offset, whence);
+#endif
             }
         };
-        std::mutex g_filmMutex;
-        FilmBands g_film;
-        // Where the game last placed the film (0x217458's GS rectangle) and its 16:9 setting then.
-        float g_filmRect[4] = {1728.0f, 1824.0f, 2368.0f, 2272.0f};
-        bool g_filmWide = false;
+
+        // The pack's movie: its pictures in order, one asked for each the disc's movie gives.
+        class PackMovie
+        {
+        public:
+            ~PackMovie() { close(); }
+
+            // Why it cannot be played, nothing when it can.
+            std::string open(const std::filesystem::path &path)
+            {
+                if (!m_file.open(path))
+                    return "cannot be opened";
+                auto *buffer = static_cast<uint8_t *>(av_malloc(256u * 1024u));
+                m_io = avio_alloc_context(buffer, 256 * 1024, 0, &m_file, &PackFile::read, nullptr, &PackFile::seek);
+                m_format = avformat_alloc_context();
+                m_format->pb = m_io;
+                if (avformat_open_input(&m_format, nullptr, nullptr, nullptr) != 0 || avformat_find_stream_info(m_format, nullptr) < 0)
+                    return av_find_input_format("mov") ? "is not a movie this build's FFmpeg reads"
+                                                       : "this build's FFmpeg does not read MP4 (built without the mov demuxer)";
+                for (unsigned i = 0; i < m_format->nb_streams; ++i)
+                    if (m_format->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_VIDEO)
+                    {
+                        m_index = static_cast<int>(i);
+                        break;
+                    }
+                if (m_index < 0)
+                    return "has no pictures";
+                const AVCodecParameters *parameters = m_format->streams[m_index]->codecpar;
+                const AVCodec *codec = avcodec_find_decoder(parameters->codec_id);
+                if (!codec)
+                    return std::string("this build's FFmpeg has no ") + avcodec_get_name(parameters->codec_id) + " decoder";
+                m_video = avcodec_alloc_context3(codec);
+                if (!m_video || avcodec_parameters_to_context(m_video, parameters) < 0)
+                    return "cannot be decoded";
+                m_video->thread_count = 0;
+                if (avcodec_open2(m_video, codec, nullptr) < 0)
+                    return "cannot be decoded";
+                m_packet = av_packet_alloc();
+                return {};
+            }
+
+            uint32_t width() const { return static_cast<uint32_t>(std::max(m_video->width, 0)); }
+            uint32_t height() const { return static_cast<uint32_t>(std::max(m_video->height, 0)); }
+            double rate() const { return pictureRate(m_format->streams[m_index]); }
+            double seconds() const { return length(m_format, m_format->streams[m_index]); }
+
+            // Its next picture into `frame`; false at its end.
+            bool next(AVFrame *frame)
+            {
+                while (!m_ended)
+                {
+                    if (avcodec_receive_frame(m_video, frame) == 0)
+                        return true;
+                    if (m_flushed)
+                        break;
+                    if (av_read_frame(m_format, m_packet) < 0)
+                    {
+                        avcodec_send_packet(m_video, nullptr);
+                        m_flushed = true;
+                        continue;
+                    }
+                    if (m_packet->stream_index == m_index)
+                        avcodec_send_packet(m_video, m_packet);
+                    av_packet_unref(m_packet);
+                }
+                m_ended = true;
+                return false;
+            }
+
+        private:
+            void close()
+            {
+                av_packet_free(&m_packet);
+                avcodec_free_context(&m_video);
+                if (m_format)
+                    avformat_close_input(&m_format);
+                if (m_io)
+                {
+                    av_freep(&m_io->buffer);
+                    avio_context_free(&m_io);
+                }
+            }
+
+            PackFile m_file;
+            AVIOContext *m_io = nullptr;
+            AVFormatContext *m_format = nullptr;
+            AVCodecContext *m_video = nullptr;
+            AVPacket *m_packet = nullptr;
+            int m_index = -1;
+            bool m_flushed = false, m_ended = false;
+        };
 
         class SfdPlayer
         {
@@ -172,11 +315,38 @@ namespace sc3::movies
                 m_base = static_cast<uint64_t>(lbn) * kSector + entry[0];
                 m_size = entry[1];
                 m_file = file;
-                m_loop = loop;
+                m_pack.clear();
+                if (const std::vector<std::filesystem::path> folders = moviePackFolders(); !folders.empty())
                 {
-                    std::lock_guard<std::mutex> lock(g_filmMutex);
-                    g_film = FilmBands{};
+                    const uint64_t first = std::min<uint64_t>(m_size, 64u * 1024u);
+                    const uint32_t skip = static_cast<uint32_t>(m_base % kSector);
+                    std::vector<uint8_t> start(((skip + first + kSector - 1u) / kSector) * kSector);
+                    if (m_disc.read(static_cast<uint32_t>(m_base / kSector), static_cast<uint32_t>(start.size() / kSector), start.data()))
+                    {
+                        const uint32_t size = static_cast<uint32_t>(m_size);
+                        const uint8_t sizeBytes[4] = {static_cast<uint8_t>(size), static_cast<uint8_t>(size >> 8), static_cast<uint8_t>(size >> 16),
+                                                      static_cast<uint8_t>(size >> 24)};
+                        const std::string name = packName(file, kCrc32(kCrc32(0u, start.data() + skip, static_cast<size_t>(first)), sizeBytes, 4u));
+                        std::error_code ec;
+                        for (const std::filesystem::path &folder : folders)
+                            if (m_pack.empty() && std::filesystem::is_regular_file(folder / name, ec))
+                                m_pack = folder / name;
+                        std::fprintf(stderr, "[sc3:movies] file %u: movie_pack/%s%s\n", file, name.c_str(), m_pack.empty() ? " not there" : "");
+                    }
                 }
+                m_loop = loop;
+                // The modern start-up: the intro film (file 0) from 1.5 s in, its pictures and its sound alike, the first
+                // time it plays (its opening 1.5 s are black: one more black screen after the loading screen). Its later
+                // plays (the title screen's wait) from its start.
+                static bool introStarted = false;
+                if (file == 0u && !introStarted && loading::enabled())
+                {
+                    m_skipPictures = kIntroSkipPictures;
+                    m_skipSamples = static_cast<uint64_t>(kIntroSkipPictures) * kRate * 1001u / 30000u;
+                }
+                if (file == 0u)
+                    introStarted = true;
+                m_bands.film(file);
                 m_thread = std::thread([this] { decode(); });
                 return true;
             }
@@ -210,7 +380,7 @@ namespace sc3::movies
                     m_wake.wait(lock, ready);
                 m_now = now;
                 advanceLocked();
-                if (m_fullScreen)
+                if (m_fullScreen && !m_placement.ended && m_placement.gap <= 4)
                     showBackdropLocked();
                 updateEndLocked();
             }
@@ -222,8 +392,9 @@ namespace sc3::movies
                 if (!m_active)
                     return 0;
                 const size_t available = std::min(count, m_audio.size() / 2u);
+                const int32_t volume = options::movieVolume();
                 for (size_t i = 0; i < available * 2u; ++i)
-                    out[i] += m_audio[i];
+                    out[i] += volume >= 100 ? m_audio[i] : m_audio[i] * volume / 100;
                 m_audio.erase(m_audio.begin(), m_audio.begin() + static_cast<std::ptrdiff_t>(available * 2u));
                 updateEndLocked();
                 m_wake.notify_all();
@@ -242,27 +413,31 @@ namespace sc3::movies
                 std::lock_guard<std::mutex> lock(m_mutex);
                 if (!m_active || m_current.empty())
                     return false;
-                width = m_width;
-                height = alphaMovie ? m_height / 2u : m_height;
+                width = m_gameWidth;
+                height = alphaMovie ? m_gameHeight / 2u : m_gameHeight;
                 number = m_number;
                 return true;
             }
 
-            std::shared_ptr<const bozo::render::Texture> fullScreenPicture()
+            std::shared_ptr<const bozo::render::Texture> fullScreenPicture(const float *placement, float rect[4], float view[4])
             {
                 std::lock_guard<std::mutex> lock(m_mutex);
-                return m_active && m_fullScreen && m_backdropShown ? m_picture : nullptr;
-            }
-
-            bool fullScreenPlaying()
-            {
-                std::lock_guard<std::mutex> lock(m_mutex);
-                return m_active && m_fullScreen;
+                if (!m_active || !m_fullScreen)
+                    return nullptr;
+                if (!m_placement.show(twoD::scene(), placement))
+                {
+                    clearBackdropLocked();
+                    return nullptr;
+                }
+                std::copy_n(m_placement.rect, 4, rect);
+                m_bands.view(view, twoD::shownWide());
+                return m_picture;
             }
 
             // RGBA rows, alpha 0x80 = 1.0 or a mask movie's luma from the picture's bottom half. Nothing is copied while `known` is
             // still the current picture's number.
-            bool picture(bool alphaMovie, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number)
+            bool picture(bool alphaMovie, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number,
+                         uint32_t &scale)
             {
                 std::lock_guard<std::mutex> lock(m_mutex);
                 if (!m_active || m_fullScreen || m_current.empty())
@@ -271,6 +446,7 @@ namespace sc3::movies
                 width = m_width;
                 height = rows;
                 number = m_number;
+                scale = m_gameWidth != 0u ? std::max(1u, m_width / m_gameWidth) : 1u;
                 if (known == m_number)
                     return true;
                 rgba.resize(static_cast<size_t>(m_width) * rows);
@@ -311,6 +487,8 @@ namespace sc3::movies
                     m_current.swap(m_frames.front().rgba);
                     m_width = m_frames.front().width;
                     m_height = m_frames.front().height;
+                    m_gameWidth = m_frames.front().gameWidth;
+                    m_gameHeight = m_frames.front().gameHeight;
                     m_frames.pop_front();
                     ++m_number;
                     popped = true;
@@ -352,13 +530,9 @@ namespace sc3::movies
                 screen.originY = 0.0f;
                 screen.width = 640.0f;
                 screen.height = 448.0f;
-                float view[4], rect[4];
-                {
-                    std::lock_guard<std::mutex> lock(g_filmMutex);
-                    g_film.see(picture->rgba, picture->width, picture->height);
-                    g_film.view(view, g_filmWide);
-                    std::copy(g_filmRect, g_filmRect + 4, rect);
-                }
+                float view[4];
+                m_bands.view(view, twoD::shownWide());
+                const float *rect = m_placement.rect;
                 const float width = (rect[2] - rect[0]) / (view[2] - view[0]), height = (rect[3] - rect[1]) / (view[3] - view[1]);
                 m_picture = picture;
                 renderer.setBackdrop(std::move(picture), screen, rect[0] - 1728.0f - view[0] * width, rect[1] - 1824.0f - view[1] * height,
@@ -466,21 +640,59 @@ namespace sc3::movies
                     if (video)
                         m_fullScreen = static_cast<uint32_t>(video->width) >= kFullScreenWidth;
                 }
+                std::unique_ptr<PackMovie> pack;
+                if (video && !m_pack.empty())
+                {
+                    pack = std::make_unique<PackMovie>();
+                    std::string why = pack->open(m_pack);
+                    const AVStream *disc = format->streams[videoIndex];
+                    if (why.empty() && packScale(m_fullScreen, static_cast<uint32_t>(video->width), static_cast<uint32_t>(video->height), pack->width(),
+                                                 pack->height()) == 0u)
+                        why = m_fullScreen ? "is more than 4 times the disc's picture each way" : "is not a whole multiple (8 at most) of the disc's picture";
+                    if (why.empty() && !packTimed(pictureRate(disc), length(format, disc), pack->rate(), pack->seconds()))
+                        why = "has not one picture for each of the disc's (another frame rate or length)";
+                    if (!why.empty())
+                    {
+                        std::fprintf(stderr, "[sc3:movies] file %u: %s %s, the disc's pictures shown\n", m_file, m_pack.string().c_str(), why.c_str());
+                        pack.reset();
+                        m_pack.clear();
+                    }
+                }
+                AVFrame *packFrame = pack ? av_frame_alloc() : nullptr;
                 AVPacket *packet = av_packet_alloc();
                 AVFrame *frame = av_frame_alloc();
                 const auto drainVideo = [&]
                 {
                     while (avcodec_receive_frame(video, frame) == 0)
                     {
-                        scaler = sws_getCachedContext(scaler, frame->width, frame->height, static_cast<AVPixelFormat>(frame->format), frame->width,
-                                                      frame->height, AV_PIX_FMT_RGBA, SWS_BILINEAR, nullptr, nullptr, nullptr);
+                        // The pictures left out at its start.
+                        if (m_skipPictures > 0u)
+                        {
+                            --m_skipPictures;
+                            if (pack && !pack->next(packFrame))
+                                pack.reset();
+                            continue;
+                        }
                         Picture out;
-                        out.width = static_cast<uint32_t>(frame->width);
-                        out.height = static_cast<uint32_t>(frame->height);
+                        out.gameWidth = static_cast<uint32_t>(frame->width);
+                        out.gameHeight = static_cast<uint32_t>(frame->height);
+                        // A pack a few pictures short of the disc's, or changing size on the way: the disc's pictures from there.
+                        if (pack && (!pack->next(packFrame) || static_cast<uint32_t>(packFrame->width) != pack->width() ||
+                                     static_cast<uint32_t>(packFrame->height) != pack->height()))
+                            pack.reset();
+                        const AVFrame *shown = pack ? packFrame : frame;
+                        scaler = sws_getCachedContext(scaler, shown->width, shown->height, static_cast<AVPixelFormat>(shown->format), shown->width,
+                                                      shown->height, AV_PIX_FMT_RGBA, SWS_BILINEAR, nullptr, nullptr, nullptr);
+                        // The disc's pictures stay BT.601, TV range; the pack's follow the file's tags (601 when it has none).
+                        const int colours = pack && shown->colorspace != AVCOL_SPC_UNSPECIFIED ? shown->colorspace : SWS_CS_DEFAULT;
+                        sws_setColorspaceDetails(scaler, sws_getCoefficients(colours), pack && shown->color_range == AVCOL_RANGE_JPEG,
+                                                 sws_getCoefficients(SWS_CS_DEFAULT), 1, 0, 1 << 16, 1 << 16);
+                        out.width = static_cast<uint32_t>(shown->width);
+                        out.height = static_cast<uint32_t>(shown->height);
                         out.rgba.resize(static_cast<size_t>(out.width) * out.height * 4u);
                         uint8_t *planes[1] = {out.rgba.data()};
                         const int strides[1] = {static_cast<int>(out.width * 4u)};
-                        sws_scale(scaler, frame->data, frame->linesize, 0, frame->height, planes, strides);
+                        sws_scale(scaler, shown->data, shown->linesize, 0, shown->height, planes, strides);
                         out.time = static_cast<double>(m_decoded++) * kPictureTime;
                         std::lock_guard<std::mutex> lock(m_mutex);
                         m_frames.push_back(std::move(out));
@@ -497,8 +709,17 @@ namespace sc3::movies
                         const int produced = swr_convert(resampler, planes, capacity, const_cast<const uint8_t **>(frame->extended_data), frame->nb_samples);
                         if (produced <= 0)
                             continue;
+                        // The sound left out at its start, as long as its pictures.
+                        int from = 0;
+                        if (m_skipSamples > 0u)
+                        {
+                            const uint64_t drop = std::min<uint64_t>(m_skipSamples, static_cast<uint64_t>(produced));
+                            m_skipSamples -= drop, from = static_cast<int>(drop);
+                        }
+                        if (from >= produced)
+                            continue;
                         std::lock_guard<std::mutex> lock(m_mutex);
-                        m_audio.insert(m_audio.end(), pcm.begin(), pcm.begin() + produced * 2);
+                        m_audio.insert(m_audio.end(), pcm.begin() + from * 2, pcm.begin() + produced * 2);
                     }
                 };
                 while (video && waitForRoom() && av_read_frame(format, packet) >= 0)
@@ -517,6 +738,8 @@ namespace sc3::movies
                 if (!video)
                     std::fprintf(stderr, "[sc3:movies] file %u: cannot decode the SFD\n", m_file);
                 av_frame_free(&frame);
+                av_frame_free(&packFrame);
+                pack.reset();
                 av_packet_free(&packet);
                 sws_freeContext(scaler);
                 swr_free(&resampler);
@@ -547,14 +770,20 @@ namespace sc3::movies
             bozo::libs::DiscImage m_disc;
             std::vector<uint8_t> m_read;
             std::thread m_thread;
+            FilmBands m_bands;
+            FilmPlacement m_placement;
             std::mutex m_mutex;
             std::condition_variable m_wake;
             uint64_t m_base = 0, m_size = 0, m_position = 0, m_decoded = 0, m_ticks = 0, m_backdropVersion = 0;
+            uint32_t m_skipPictures = 0; // pictures left out at its start
+            uint64_t m_skipSamples = 0;  // and its sound's stereo samples
             double m_now = 0.0;
             std::deque<Picture> m_frames;
             std::deque<int16_t> m_audio;
             std::vector<uint8_t> m_current;
             std::shared_ptr<const bozo::render::Texture> m_picture;
+            std::filesystem::path m_pack; // the movie pack's file for it, if any
+            uint32_t m_gameWidth = 0, m_gameHeight = 0;
             uint32_t m_width = 0, m_height = 0, m_number = 0, m_file = 0, m_backdropNumber = 0;
             bool m_loop = false, m_opened = false, m_fullScreen = false, m_decoderDone = false, m_hasAudio = false, m_backdropShown = false, m_reported = false, m_active = true;
             std::atomic<bool> m_quit{false};
@@ -736,13 +965,6 @@ namespace sc3::movies
                 x1 = x0 + fw;
                 y1 = y0 + static_cast<float>(h);
             }
-#ifdef SC3_HAVE_FFMPEG
-            {
-                std::lock_guard<std::mutex> lock(g_filmMutex);
-                g_filmWide = wide;
-                g_filmRect[0] = x0, g_filmRect[1] = y0, g_filmRect[2] = x1, g_filmRect[3] = y1;
-            }
-#endif
             ot::drawMovie(rdram, x0, y0, x1, y1);
             fn::MovieFullScreenDraw(rdram, ctx, runtime);
         }
@@ -815,13 +1037,14 @@ namespace sc3::movies
 #endif
     }
 
-    bool picture(PS2Runtime *runtime, uint32_t handle, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number)
+    bool picture(PS2Runtime *runtime, uint32_t handle, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number,
+                 uint32_t &scale)
     {
 #ifdef SC3_HAVE_FFMPEG
         const auto player = find(handle);
-        return player && player->picture(readWord(runtime, handle + kMwPlyCompoMode) == kMwPlyCompoAlpha, known, rgba, width, height, number);
+        return player && player->picture(readWord(runtime, handle + kMwPlyCompoMode) == kMwPlyCompoAlpha, known, rgba, width, height, number, scale);
 #else
-        (void)runtime, (void)handle, (void)known, (void)rgba, (void)width, (void)height, (void)number;
+        (void)runtime, (void)handle, (void)known, (void)rgba, (void)width, (void)height, (void)number, (void)scale;
         return false;
 #endif
     }
@@ -844,33 +1067,22 @@ namespace sc3::movies
         return {};
     }
 
-    void filmView(float view[4])
-    {
-        view[0] = 0.0f, view[1] = 0.0f, view[2] = 1.0f, view[3] = 1.0f;
-#ifdef SC3_HAVE_FFMPEG
-        std::lock_guard<std::mutex> lock(g_filmMutex);
-        g_film.view(view, g_filmWide);
-#endif
-    }
-
-    bool fullScreenPlaying()
+    std::shared_ptr<const bozo::render::Texture> fullScreenPicture(const float *placement, float rect[4], float view[4])
     {
 #ifdef SC3_HAVE_FFMPEG
         for (const auto &entry : g_players)
-            if (entry.second->fullScreenPlaying())
-                return true;
-#endif
-        return false;
-    }
-
-    std::shared_ptr<const bozo::render::Texture> fullScreenPicture()
-    {
-#ifdef SC3_HAVE_FFMPEG
-        for (const auto &entry : g_players)
-            if (auto picture = entry.second->fullScreenPicture())
+            if (auto picture = entry.second->fullScreenPicture(placement, rect, view))
                 return picture;
+#else
+        (void)placement, (void)rect, (void)view;
 #endif
         return nullptr;
+    }
+
+    void setPackFolders(std::vector<std::filesystem::path> folders)
+    {
+        std::lock_guard<std::mutex> lock(g_packMutex);
+        g_packParents = std::move(folders);
     }
 
     void shutdown()
@@ -901,8 +1113,8 @@ namespace sc3::movies
         runtime.registerFunction(addr::MwPlyRelCurFrm, &answered);
         runtime.registerFunction(addr::MwPlyIsNextFrmReady, &isNextFrmReady);
 #ifdef SC3_HAVE_FFMPEG
-        twoD::setMoviePictures([](uint32_t handle, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number)
-                               { return g_runtime && picture(g_runtime, handle, known, rgba, width, height, number); });
+        twoD::setMoviePictures([](uint32_t handle, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number,
+                                  uint32_t &scale) { return g_runtime && picture(g_runtime, handle, known, rgba, width, height, number, scale); });
         runtime.registerFunction(addr::MwPlyStartAfs, &startAfs);
         runtime.registerFunction(addr::MwPlyStartAfsLp, &startAfsLp);
         runtime.registerFunction(addr::MwPlyStop, &stopCall);

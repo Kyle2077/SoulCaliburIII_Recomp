@@ -88,15 +88,12 @@ namespace
 
 namespace
 {
-    // The loading screen's words ("Loading" in the game's language, SC3_LANGUAGE) drawn with the system's sans-serif font,
-    // as Ludis's loading screen has them (sans-serif, regular, 16 pixels: here at 4 times that, 64), cut to their ink:
+    // The port's own words (the loading screen's, the quick saves' box's) drawn with the system's sans-serif font, as
+    // Ludis's loading screen has them (sans-serif, regular, 16 pixels: here at 4 times that, 64), cut to their ink:
     // white, alpha 255 opaque. Nothing when no font is found (the spinner alone).
-    std::vector<uint32_t> loadingWords(uint32_t &width, uint32_t &height)
+    std::vector<uint32_t> loadingWords(const char *words, uint32_t &width, uint32_t &height)
     {
         width = height = 0;
-        const char *language = std::getenv("SC3_LANGUAGE");
-        const std::string code = language && std::string_view(sc3::region::kBootElf) == "SCES_533.12" ? language : "";
-        const char *words = code == "fr" ? "Chargement" : code == "de" ? "Wird geladen" : code == "es" ? "Cargando" : code == "it" ? "Caricamento" : "Loading";
         std::vector<std::filesystem::path> fonts;
         if (const char *windir = std::getenv("WINDIR"))
             for (const char *name : {"arial.ttf", "segoeui.ttf", "tahoma.ttf"})
@@ -324,11 +321,25 @@ int main(int argc, char **argv)
         opt.cardDir = (folder.empty() ? bozo::app::userDirectory() : bozo::app::userDirectory() / folder).string();
     }
     sc3::twoD::setCardFolder(opt.cardDir);
+    sc3::movies::setPackFolders({bozo::app::executableDirectory(), bozo::app::userDirectory()});
     sc3::loading::setCard(opt.cardDir);
     {
         uint32_t width = 0, height = 0;
-        std::vector<uint32_t> words = loadingWords(width, height);
+        const std::string code = sc3::kEuropeanDisc ? sc3::options::language() : std::string();
+        std::vector<uint32_t> words = loadingWords(code == "fr"   ? "Chargement"
+                                                   : code == "de" ? "Wird geladen"
+                                                   : code == "es" ? "Cargando"
+                                                   : code == "it" ? "Caricamento"
+                                                                  : "Loading",
+                                                   width, height);
         sc3::loading::setText(std::move(words), width, height);
+        std::vector<uint32_t> wait = loadingWords(code == "fr"   ? "Veuillez patienter"
+                                                  : code == "de" ? "Bitte warten"
+                                                  : code == "es" ? "Espere, por favor"
+                                                  : code == "it" ? "Attendere prego"
+                                                                 : "Please wait",
+                                                  width, height);
+        sc3::loading::setWaitText(std::move(wait), width, height);
     }
 
     sc3::buttons::setDetector(padKind);

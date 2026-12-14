@@ -10,8 +10,10 @@
 #include "sc3_functions.h"
 #include "sc3_region.h"
 
+#include <filesystem>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using PS2Runtime = Runtime;
@@ -23,6 +25,7 @@ namespace bozo::render
 
 namespace sc3
 {
+    inline constexpr bool kEuropeanDisc = std::string_view(region::kBootElf) == "SCES_533.12";
     using Registry = bozo::port::Registry;
 
     constexpr uint32_t kEntry = 0x100008u;
@@ -91,6 +94,12 @@ namespace sc3
         // side of the screen held against it (the pillars); full-width pictures (backgrounds, fades) stay stretched.
         float wideZoom();
         float wide2d();
+        // The Game tab's Interface (sc3.ini's interface, SC3_INTERFACE=modern): the Modern interface, an alpha, its own
+        // 16:9 2D and retouches (sc3_wide.cpp) and the 2D at its own proportions whatever SC3_WIDE_2D says (wide2d() is
+        // then 1). Off: Standard, 0.4.2's rules (sc3_standard.cpp). From the settings window: applied from the next
+        // frame, any thread.
+        bool modernUi();
+        void setModernUi(bool on);
         // From the settings window (Game tab, sc3.ini): applied from the next frame. Any thread. The fight zoom on (1.1) or off.
         void setWide2d(float amount);
         constexpr float kWideZoomOn = 1.1f;
@@ -127,6 +136,8 @@ namespace sc3
         bool enabled();
         // The words under it ("Loading" in the game's language), white on transparent, alpha 255 opaque.
         void setText(std::vector<uint32_t> rgba, uint32_t width, uint32_t height);
+        // Quick saves' "Please wait" (the game's language), made as setText's words.
+        void setWaitText(std::vector<uint32_t> rgba, uint32_t width, uint32_t height);
         // The screen shown now (the sound is muted and the game runs as fast as the PC goes while it is).
         bool active();
         // namcoStep: the Namco logo's loads, 0 to 8 (8 done: the logo can be passed), ~0 not known. wide: the window's
@@ -173,16 +184,15 @@ namespace sc3
     namespace movies
     {
         void install(Registry &runtime);
+        // The folders a movie_pack folder is looked for in, the first that has a movie's file winning. None: the disc's movies.
+        void setPackFolders(std::vector<std::filesystem::path> folders);
         // At every frame end: the movies' clocks, pictures and soundtracks.
         void tick(PS2Runtime *runtime);
         // A smaller movie's current picture by Sofdec handle, for the 2D builders: RGBA rows (alpha 0x80 = 1.0), nothing copied while `known` is
         // its number.
-        bool picture(PS2Runtime *runtime, uint32_t handle, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number);
-        std::shared_ptr<const bozo::render::Texture> fullScreenPicture();
-        bool fullScreenPlaying();
-        // The part of the full-screen film shown, u0 v0 u1 v1 of its picture: with the game's 16:9 setting on, its black
-        // bands left out, kept in proportion and centred (else, or when it has none, the whole picture).
-        void filmView(float view[4]);
+        bool picture(PS2Runtime *runtime, uint32_t handle, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number,
+                     uint32_t &scale);
+        std::shared_ptr<const bozo::render::Texture> fullScreenPicture(const float *placement, float rect[4], float view[4]);
         void shutdown();
         std::string unsaveable();
         void stateLoaded();
@@ -205,6 +215,10 @@ namespace sc3
         // Those sides' health held at 1 of 240, the first hit ends the round (SC3_ONE_HIT_KO=1, 2 or 12).
         uint32_t oneHitKo();
         void setOneHitKo(uint32_t sides);
+        // Those sides send back what would end their round (SC3_SEND_BACK=1, 2 or 12): their ring out is made the
+        // opponent's, a hit they take knocks the opponent out (their bar filled again).
+        uint32_t sendBack();
+        void setSendBack(uint32_t sides);
         // As the last frame end found them: a side's health (< 0 outside a fight), whether the computer plays it.
         float health(uint32_t side);
         bool computerSide(uint32_t side);
@@ -218,6 +232,11 @@ namespace sc3
         // Any thread; the next frame draws with it (sc3's settings window, bozo/sc3_settings.h).
         void setDeflicker(bool on);
         void setMipmaps(bool on);
+        // The European disc's language (en, fr, de, es, it; "" the console's, English): SC3_LANGUAGE, else the settings
+        // window's (Game tab, sc3.ini), else SC3_LANGUAGE_DEFAULT (SC3 Launcher's, from the system's language). Taken at
+        // the game's start (applyLanguage): a change is for the next launch.
+        std::string language();
+        void setSavedLanguage(const std::string &code);
         bool palDialog();
         void setPalDialog(bool on);
         bool thxFilm();
@@ -228,14 +247,30 @@ namespace sc3
         // The start-up loading screen (sc3_loading.cpp), off by default; the game's first frame takes it for the run.
         bool modernStart();
         void setModernStart(bool on);
+        // The movies' sound volume in percent, 0 to 100 (SC3_MOVIE_VOLUME, else the Game tab's slider; 100 by default).
+        int movieVolume();
+        void setMovieVolume(int percent);
+        // Quick saves (R-AE builds, sc3_rae.cpp): the memory card's messages that only tell (checking, loading, saving)
+        // not shown, not waited on, their sounds not played, a "Please wait" box of the port's instead; its questions and
+        // errors as the game has them. Off by default (SC3_QUICK_SAVES=1, or the Game tab).
+        bool quickSaves();
+        void setQuickSaves(bool on);
+        // The movie pack's HD movies (movie_pack/) played in place of the disc's (SC3_MOVIE_PACK=0: the disc's): from the
+        // next movie opened.
+        bool moviePack();
+        void setMoviePack(bool on);
+        // Input Assist (sc3_input_assist.h, the builds of the USA disc alone): wider input windows for some of Mitsurugi's,
+        // Taki's and Siegfried's moves, the pads' fighters only. Off by default (SC3_INPUT_ASSIST=1, or the Cheats tab).
+        bool inputAssist();
+        void setInputAssist(bool on);
     }
     void statsLine(const char *format, ...) __attribute__((format(printf, 1, 2)));
     // Where the port shows a short line over the game: the window's (sc3_window.cpp), none headless.
     void setNotice(void (*notice)(const std::string &text));
     // What the sound modules see of each frame's end (audio::noteFrame); none without SC3_NATIVE_SOUND.
     void setFrameSound(void (*sound)(const uint8_t *rdram, uint32_t scene));
-    // The console language the game reads from the OSD settings: SC3_LANGUAGE (en, fr, de, es, it; the PAL disc has all
-    // five), English when unset. Set at _InitSys, before the game reads it.
+    // The console language the game reads from the OSD settings: options::language (SC3_LANGUAGE or the Game tab: en, fr,
+    // de, es, it; the PAL disc has all five), English when unset. Set at _InitSys, before the game reads it.
     void applyLanguage(PS2Runtime *runtime);
     // The console's screen shape, 16:9 with options::wideStart (else 4:3), before the game reads it.
     void applyAspect(PS2Runtime *runtime);

@@ -2,6 +2,7 @@
 // RECOMP_NOTES "Native 2D"), drawn through the native ordering table (sc3_ot.h). Textures from the 2D pack by file key.
 #include "sc3_draw.h"
 #include "sc3_state.h"
+#include "sc3_wipe.h"
 #include "sc3_texture_dump.h"
 
 #include "bozo/render/mesh_pack.h"
@@ -70,6 +71,7 @@ namespace sc3
             bool hasAlpha = false, hasTest = false;
             uint32_t width = 0, height = 0;
             std::shared_ptr<const bozo::render::Texture> texture;
+            uint32_t textureScale = 1;
             int8_t frameSource = -1;
             uint16_t sourceWidth = 0, sourceHeight = 0;
             bool dropped = false;
@@ -115,6 +117,7 @@ namespace sc3
 
         struct State
         {
+            WipeBand<GsVertex> wipe;
             bool ready = false;
             uint8_t *rdram = nullptr, *scratchpad = nullptr;
             packs::MeshPack pack;
@@ -163,7 +166,7 @@ namespace sc3
             // copies them to (0x217E28's destination), and the page blocks of the texture files pointing there.
             struct Movie
             {
-                uint32_t number = ~0u, slot = 0;
+                uint32_t number = ~0u, slot = 0, scale = 1;
                 uint64_t copied = 0; // the frame of the movie task's last copy
                 std::shared_ptr<bozo::render::Texture> picture;
             };
@@ -658,7 +661,7 @@ namespace sc3
 
         // ---- small movies: the host decoder's picture as the texture of the pages the movie task copies it into
 
-        std::shared_ptr<const bozo::render::Texture> moviePicture(uint32_t handle)
+        std::shared_ptr<const bozo::render::Texture> moviePicture(uint32_t handle, uint32_t &scale)
         {
             State &s = g_state;
             if (!s.moviePictures)
@@ -666,11 +669,17 @@ namespace sc3
             State::Movie &m = s.movies[handle];
             std::vector<uint32_t> rgba;
             uint32_t width = 0, height = 0, number = 0;
-            if (!s.moviePictures(handle, m.number, rgba, width, height, number) || width == 0u || height == 0u)
+            scale = 1;
+            if (!s.moviePictures(handle, m.number, rgba, width, height, number, scale) || width == 0u || height == 0u)
                 return nullptr;
-            if (number != m.number || !m.picture)
+            bool fresh = number != m.number || !m.picture;
+            // The same number at another size (another movie on the handle): its pixels were not given, asked for again.
+            if (!fresh && scale != m.scale)
+                fresh = s.moviePictures(handle, ~0u, rgba, width, height, number, scale) && width != 0u && height != 0u;
+            if (fresh)
             {
                 m.number = number;
+                m.scale = scale;
                 auto picture = std::make_shared<bozo::render::Texture>();
                 picture->width = width;
                 picture->height = height;
@@ -679,6 +688,7 @@ namespace sc3
                 picture->version = number;
                 m.picture = std::move(picture);
             }
+            scale = m.scale;
             return m.picture;
         }
 
@@ -688,10 +698,12 @@ namespace sc3
             const auto it = s.moviePages.find(block);
             if (it == s.moviePages.end())
                 return false;
-            std::shared_ptr<const bozo::render::Texture> picture = moviePicture(it->second);
+            uint32_t scale = 1;
+            std::shared_ptr<const bozo::render::Texture> picture = moviePicture(it->second, scale);
             if (!picture)
                 return false;
             out.texture = std::move(picture);
+            out.textureScale = scale;
             ++s.movieTextures;
             return true;
         }
@@ -699,10 +711,23 @@ namespace sc3
         // The image a fade's snapshot is kept in (an auxiliary image keeps its pixels until a later frame draws into it).
         constexpr uint8_t kSnapshot = 9u;
 
+        constexpr uint32_t kFrameCopyPage = 0x1180u;
         // A CT32 / CT24 page at TBP 0 (the frame) or 0x2C40 (the glow's half picture, FBP 0x162): what the game drew there.
         bool framePage(Page &out)
         {
             const uint32_t tbp = static_cast<uint32_t>(out.tex0 & 0x3FFFu), psm = static_cast<uint32_t>((out.tex0 >> 20) & 0x3Fu);
+            // The page right after the frame (0x1180: the frame's 640 x 448 CT32 is 0x1180 blocks), read CT16 640 wide: the
+            // frame as the game copied it there (a local copy the window does not make) for the knock-out's shock wave (rings
+            // drawn over the fight, about the blow, from it pulled out of shape): the frame so far, as at TBP 0. Left out
+            // for want of it, the wave never showed.
+            if (tbp == kFrameCopyPage && psm == 2u && ((out.tex0 >> 14) & 0x3Fu) == 10u)
+            {
+                out.frameSource = 0;
+                out.sourceWidth = 640u;
+                out.sourceHeight = 448u;
+                ++g_state.frameTextures;
+                return true;
+            }
             if (psm > 1u || (tbp != 0u && tbp != kGlowPage))
                 return false;
             // 0x2C40 read 640 wide (TBW 10, u 0..640, v 0..448): not the glow's half picture but a whole frame the game kept
@@ -952,6 +977,7 @@ namespace sc3
             m.alpha = alpha;
             m.testFromTarget = true;
             m.texture = page.texture;
+            m.textureScale = page.textureScale;
             m.frameSource = page.frameSource;
             m.sourceWidth = page.sourceWidth;
             m.sourceHeight = page.sourceHeight;
@@ -1938,14 +1964,21 @@ namespace sc3
             const bool drawn = (xyz[1][3] & 0x8000u) == 0u;
             if (drawn)
             {
-                GsVertex ends[2];
+                GsVertex ends[4];
                 for (int i = 0; i < 2; ++i)
                     ends[i] = packedVertex(rgba[i], xyz[i]);
-                drawKeyed(key, flatMaterial(GS_PRIM_LINE, 0x2C9u, alpha), ends, 2u);
+                drawKeyed(key, flatMaterial(GS_PRIM_LINE, 0x2C9u, alpha), ends, s.wipe.append(ends, alpha));
+            }
+            else
+            {
+                s.wipe = {};
             }
             const Linked linked = insert2d(key, ctx->f[12]);
             if (linked != Linked::Yes && drawn)
+            {
+                s.wipe = {};
                 discard(key);
+            }
             if (linked == Linked::NotHere)
             {
                 ++stats.toGs;
@@ -4424,6 +4457,7 @@ namespace sc3
                             s.movies, s.movieDests, s.moviePages);
         if (!a.loading())
             return;
+        s.wipe = {};
         s.effectSlot.reset();
         for (auto &[block, copy] : s.pageCopies)
             if (copy.resolved)
@@ -4497,6 +4531,7 @@ namespace sc3
 
     void twoD::frameDone()
     {
+        g_state.wipe = {};
         if (g_state.ready)
             report();
     }
@@ -4607,6 +4642,10 @@ namespace sc3
     namespace
     {
         std::atomic<float> g_wide2d{wideSetting("SC3_WIDE_2D", 0.0f, 0.0f, 1.0f)};
+        std::atomic<bool> g_modernUi{[] {
+            const char *text = std::getenv("SC3_INTERFACE");
+            return text && (std::strcmp(text, "modern") == 0 || std::strcmp(text, "1") == 0);
+        }()};
     }
 
     // SC3_WIDE_ZOOM's value, else on or off in the settings window (on: 1.1, the value the sun's and the lenses'
@@ -4617,7 +4656,9 @@ namespace sc3
     }
     float twoD::wideZoom() { return g_wideZoom.load(std::memory_order_relaxed); }
     void twoD::setWideZoomOn(bool on) { g_wideZoom.store(on ? kWideZoomOn : 1.0f, std::memory_order_relaxed); }
-    float twoD::wide2d() { return g_wide2d.load(std::memory_order_relaxed); }
+    float twoD::wide2d() { return modernUi() ? 1.0f : g_wide2d.load(std::memory_order_relaxed); }
+    bool twoD::modernUi() { return g_modernUi.load(std::memory_order_relaxed); }
+    void twoD::setModernUi(bool on) { g_modernUi.store(on, std::memory_order_relaxed); }
     void twoD::setWide2d(float amount) { g_wide2d.store(std::clamp(amount, 0.0f, 1.0f), std::memory_order_relaxed); }
 
     bool twoD::dump2d()
