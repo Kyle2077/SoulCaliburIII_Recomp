@@ -1,5 +1,8 @@
 import importlib.util
+import io
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -10,6 +13,9 @@ SPEC.loader.exec_module(lift)
 LIBS = importlib.util.spec_from_file_location('sc3_decomp_libraries', ROOT / 'scripts/sc3_decomp_libraries.py')
 libraries = importlib.util.module_from_spec(LIBS)
 LIBS.loader.exec_module(libraries)
+VERIFY = importlib.util.spec_from_file_location('verify_decomp', ROOT / 'tests/verify_decomp.py')
+verify = importlib.util.module_from_spec(VERIFY)
+VERIFY.loader.exec_module(verify)
 
 
 def body(statements='', delay=''):
@@ -31,6 +37,28 @@ WRITE = 'bozo::store<uint32_t>(rdram, ctx, rt, BZ_W(4), BZ_W(2));'
 
 
 class LiftTests(unittest.TestCase):
+    def test_verifier_ignores_removed_shards_and_rejects_live_duplicates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / 'coverage.txt').write_text('0x00102fa0 0x00102fd0 leaf\n')
+            pair = 'static void original_0x102fa0(args) {\n}\nstatic void body_0x102fa0(args) {\n}\n'
+            for name in ('sc3_000.cpp', 'sc3_001.cpp'):
+                (folder / name).write_text(pair)
+            out = io.StringIO()
+            verify.write_cases(folder, 1, out)
+            self.assertEqual(out.getvalue().count('static void original_0x102fa0('), 1)
+            self.assertIn('leaf_0x102fa0', out.getvalue())
+            with self.assertRaisesRegex(ValueError, 'duplicate lifted body'):
+                verify.write_cases(folder, 2, io.StringIO())
+
+    def test_library_report_explains_empty_symbol_map(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / 'CMakeCache.txt').write_text('SC3_SYMBOL_MAP:FILEPATH=\n')
+            result = subprocess.run([sys.executable, libraries.__file__, tmp], text=True, capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn('SC3_SYMBOL_MAP', result.stderr)
+            self.assertNotIn('Traceback', result.stderr)
+
     def test_library_signatures_keep_all_names_and_lengths(self):
         with tempfile.TemporaryDirectory() as tmp:
             engine = Path(tmp)
