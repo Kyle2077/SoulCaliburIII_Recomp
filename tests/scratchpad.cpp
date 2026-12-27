@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <random>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -17,12 +19,14 @@ namespace
     {
         bozo::GuestMemory memory;
         std::array<uint8_t, 4096> page;
+        std::vector<std::pair<uint32_t, uint32_t>> calls;
 
         void redirect(uint32_t start)
         {
             redirected = start;
             memory.setResolver([](void *user, uint32_t address, uint32_t size) -> uint8_t * {
                 auto &state = *static_cast<State *>(user);
+                state.calls.emplace_back(address, size);
                 uint32_t offset = address - state.redirected;
                 return uint64_t(offset) + size <= state.page.size() ? state.page.data() + offset : nullptr;
             }, this);
@@ -60,6 +64,8 @@ int main()
             byte = random();
         std::memcpy(actual.memory.flat(), expected.memory.flat(), bozo::kFlatBytes);
         actual.page = expected.page;
+        expected.calls.clear();
+        actual.calls.clear();
         const bool ok = reference(expected.memory, t, to);
         bool copied = true;
         try
@@ -72,7 +78,7 @@ int main()
                 throw;
             copied = false;
         }
-        if (ok != copied || actual.page != expected.page ||
+        if (ok != copied || actual.calls != expected.calls || actual.page != expected.page ||
             std::memcmp(actual.memory.flat(), expected.memory.flat(), bozo::kFlatBytes))
         {
             std::fprintf(stderr, "copy mismatch: ram=%08x scratch=%08x words=%u to=%d\n", t.ram, t.scratch, t.words, to);
@@ -99,6 +105,7 @@ int main()
         {
             expected.redirect(page);
             actual.redirect(page);
+            check({0, 0, 1}, to);
             check({0xFE0, 0xFE0, 262}, to);
             check({0x80001000, 0x1020, 125}, to);
         }
