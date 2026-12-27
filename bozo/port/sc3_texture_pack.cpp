@@ -1,4 +1,4 @@
-#include "sc3_memory.h"
+#include "sc3_buffer.h"
 #include "sc3_pcsx2.h"
 #include "sc3_texture_pack.h"
 #include "sc3_crc32.h"
@@ -188,12 +188,13 @@ namespace sc3
         const bool texelsDue = checkTexels && (live.upload == ~0ull || ((game.frame + texture_keys::stableId(list, key)) & 7u) == 0u);
         live.upload = game.upload;
         ++m_liveStats.checked;
+        std::vector<uint8_t> scratch;
         const auto at = [&](uint32_t offset, uint32_t bytes) -> const uint8_t *
         {
             const uint32_t address = game.leaf + offset;
             if (offset == texture_keys::kNoSource || address < game.lo || address > game.hi || game.hi - address < bytes)
                 return nullptr;
-            return sc3::memory::view(game.rdram, address & 0x01FFFFFFu, bytes);
+            return sc3::memory::buffer(game.rdram, address & 0x01FFFFFFu, bytes, scratch);
         };
         uint32_t palette[256];
         texture_keys::packPalette(*list.records, key.palette, palette);

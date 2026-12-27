@@ -1,6 +1,6 @@
 // SC3's 2D builders in C++ (word-equal rewrites of their MIPS, checked against the game's packets on the old base:
 // RECOMP_NOTES "Native 2D"), drawn through the native ordering table (sc3_ot.h). Textures from the 2D pack by file key.
-#include "sc3_memory.h"
+#include "sc3_buffer.h"
 #include "sc3_pcsx2.h"
 #include "sc3_draw.h"
 #include "sc3_buttons.h"
@@ -744,8 +744,9 @@ namespace sc3
             const uint32_t at = buffer->second;
             if (!at || at > kRamMask + 1u - bytes)
                 return {};
-            const auto *pixels = sc3::memory::view(s.rdram, at, bytes);
-            if (!pixels || !std::all_of(pixels, pixels + bytes, [](uint8_t v) { return !v; }))
+            std::vector<uint8_t> scratch;
+            const auto *pixels = sc3::memory::buffer(s.rdram, at, bytes, scratch);
+            if (!std::all_of(pixels, pixels + bytes, [](uint8_t v) { return !v; }))
                 return {};
             const uint64_t key = (out.tex0 & 0x3fff00000ull) | (uint64_t(out.width) << 36) | out.height;
             auto &clear = s.clearedMovies[key];
