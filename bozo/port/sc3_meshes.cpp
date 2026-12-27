@@ -5,6 +5,7 @@
 #include "sc3_pcsx2.h"
 #include "sc3_draw.h"
 #include "sc3_meshes.h"
+#include "sc3_mesh_tracking.h"
 #include "sc3_state.h"
 #include "sc3_textures.h"
 
@@ -96,6 +97,7 @@ namespace sc3
         {
             bozo::render::Material material;
             std::vector<bozo::render::Vertex> vertices;
+            std::vector<uint64_t> triangleIds;
             std::shared_ptr<const bozo::render::Texture> texture;
             bool secondContext = false;
             bool colourOnly = false; // TEST: every pixel fails a NEVER alpha test kept in the frame only (no depth written)
@@ -175,6 +177,7 @@ namespace sc3
             };
             std::vector<Copy> copies; // copies of a loaded leaf's model (0x12FE98's), newest last
             std::vector<size_t> unflushed; // indices into the draws since the last packet flush
+            MeshTracking tracking;
             std::vector<Sc3Draw> pendingDraws;
             Stats stats;
             uint64_t frames = 0;
@@ -756,15 +759,18 @@ namespace sc3
             return true;
         }
 
-        void toTriangles(uint32_t prim, const std::vector<Out> &out, std::vector<GsVertex> &tris)
+        void toTriangles(uint32_t prim, const std::vector<Out> &out, std::vector<GsVertex> &tris, uint64_t partId, std::vector<uint64_t> &ids)
         {
             tris.clear();
             tris.reserve(out.size() * 3u);
             const uint32_t type = prim & 7u;
             GsVertex queue[3];
             uint32_t queued = 0;
-            for (const Out &o : out)
+            if (partId)
+                ids.reserve(type == 3u ? out.size() / 3u : out.size());
+            for (size_t i = 0; i < out.size(); ++i)
             {
+                const Out &o = out[i];
                 GsVertex &v = queue[queued];
                 v.s = o.s, v.t = o.t, v.q = o.q == 0.0f ? 1.0f : o.q;
                 v.rgba = (static_cast<uint32_t>(o.rgba[0]) & 0xFFu) | ((static_cast<uint32_t>(o.rgba[1]) & 0xFFu) << 8) |
@@ -776,7 +782,11 @@ namespace sc3
                 if (++queued < 3u)
                     continue;
                 if ((o.w & 0x8000u) == 0u)
+                {
                     tris.insert(tris.end(), queue, queue + 3);
+                    if (partId)
+                        ids.push_back(partId | i); // Culling changes the output index, never the source vertex that ends the triangle.
+                }
                 if (type == 3u)
                     queued = 0;
                 else
@@ -1215,7 +1225,10 @@ namespace sc3
             if (!part.setsTest)
                 ++(s.gameTestKnown ? s.stats.inheritedTest : s.stats.unknownTest);
             static std::vector<GsVertex> triangles;
-            toTriangles(prim, *out, triangles);
+            uint64_t partId = 0;
+            if (routine != addr::StrandPart && bozo::render::Renderer::instance().interpolating())
+                partId = s.tracking.beginPart(source.file, source.object & kRamMask, out->size());
+            toTriangles(prim, *out, triangles, partId, draw.triangleIds);
             widenBackdrop(routine, source.object - source.offset, triangles);
             widenVersus(source.object - source.offset, triangles);
             widenSelect(source.object - source.offset, triangles);
@@ -1906,10 +1919,11 @@ namespace sc3
                 held->material.depthWrite = !held->secondContext && !held->colourOnly && !held->far && !held->overlay && !g_depthMasked;
                 const float moved[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, held->offset[0], held->offset[1], 0, 1};
                 const float *matrix = held->secondContext ? kIdentity : moved;
-                if (held->texture)
-                    renderer.draw(held->material, matrix, held->vertices.data(), static_cast<uint32_t>(held->vertices.size()), held->texture);
+                const auto count = static_cast<uint32_t>(held->vertices.size());
+                if (!held->triangleIds.empty() && renderer.interpolating())
+                    renderer.drawTracked(held->material, matrix, held->vertices.data(), count, held->texture, held->triangleIds.data());
                 else
-                    renderer.draw(held->material, matrix, held->vertices.data(), static_cast<uint32_t>(held->vertices.size()));
+                    renderer.draw(held->material, matrix, held->vertices.data(), count, held->texture);
             };
         }
 
@@ -2179,7 +2193,10 @@ namespace sc3
     void meshes::frameDone()
     {
         if (g_ready)
+        {
+            g_state.tracking.endFrame();
             report();
+        }
     }
 
     void meshes::noteRequest(R5900Context *ctx)
@@ -2240,6 +2257,7 @@ namespace sc3
         {
             s.rdram = runtime->memory.ram();
             s.scratchpad = bozo::port::scratchpad(runtime);
+            s.tracking.endFrame();
             s.unflushed.clear();
             s.pendingDraws.clear();
         }
