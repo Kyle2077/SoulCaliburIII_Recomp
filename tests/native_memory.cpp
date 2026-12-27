@@ -1,4 +1,4 @@
-#include "sc3_memory.h"
+#include "sc3_buffer.h"
 #include "sc3_input_assist.h"
 
 #include <cassert>
@@ -27,8 +27,14 @@ static void split()
     assert(frame.skipped == 1);
 
     constexpr uint32_t cuts[] = {0x100000, 0x467100, 0x46e5c0, 0x46e610, 0x6556c0, 0x2000000};
+    std::vector<uint8_t> scratch;
+    assert(buffer(ram, 0x200, 32, scratch) == at(ram, 0x200, 32));
+    assert(scratch.empty());
     for (uint32_t cut : cuts)
     {
+        const auto *clear = buffer(second.handle(), cut - 8, 16, scratch);
+        uint8_t zeros[16] = {};
+        assert(clear == scratch.data() && !std::memcmp(clear, zeros, 16));
         assert(!first.span(cut - 1, 2));
         assert(first.available(cut - 1) == 1);
         uint64_t pattern = 0x123456789abcdef0ull + cut;
@@ -41,6 +47,7 @@ static void split()
         read(ram, cut - 3, partial, 5);
         assert(!std::memcmp(partial, &pattern, 5) && partial[5] == 0);
         assert(!view(ram, cut - 1, 2));
+        assert(!std::memcmp(buffer(ram, cut - 3, 8, scratch), &pattern, 8));
         assert(std::memcmp(at(ram, cut - 3, 3), &pattern, 3) == 0);
         assert(std::memcmp(at(ram, cut, 5), reinterpret_cast<uint8_t *>(&pattern) + 3, 5) == 0);
     }
