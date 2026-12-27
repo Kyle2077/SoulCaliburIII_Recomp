@@ -126,7 +126,13 @@ class TextureLookup(unittest.TestCase):
                             root / 'bozo/port/sc3_dds.cpp', engine / 'render/worker_priority.cpp',
                             engine / 'render/texture_dump.cpp',
                             engine / 'render/png_read.cpp', engine / 'render/png_write.cpp', '-pthread', '-o', exe], check=True)
-            subprocess.run([exe], cwd=folder, check=True, timeout=30)
+            env = os.environ.copy()
+            env.pop('SC3_STATS', None)
+            subprocess.run([exe], cwd=folder, env=env, check=True, timeout=30)
+            stats = Path(folder) / 'stats'
+            stats.mkdir()
+            subprocess.run([exe, '--expect-texel-stats'], cwd=stats, env=dict(env, SC3_STATS='1'),
+                           check=True, timeout=30)
 
 
 if __name__ == '__main__':
