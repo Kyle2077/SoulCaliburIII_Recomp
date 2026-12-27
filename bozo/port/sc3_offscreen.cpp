@@ -35,26 +35,24 @@ namespace sc3::offscreen
             return value;
         }
 
-        uint8_t *g_rdram = nullptr, *g_spr = nullptr;
+        uint8_t *g_rdram = nullptr;
         uint64_t g_frames = 0, g_glows = 0, g_setups = 0, g_volumes = 0, g_volumesDropped = 0, g_triangles = 0, g_darkens = 0;
 
-        uint8_t *guest(uint32_t address)
+        uint32_t guestOffset(uint32_t address)
         {
-            return (address & 0xF0000000u) == kSpr ? g_spr + (address & 0x3FFFu) : sc3::memory::at(g_rdram, address & kRamMask);
+            return (address & 0xF0000000u) == kSpr ? bozo::kRamSize + (address & 0x3FFFu) : (address & kRamMask);
         }
 
         template <typename T>
         T peek(uint32_t address)
         {
-            T value;
-            std::memcpy(&value, guest(address), sizeof(T));
-            return value;
+            return sc3::memory::load<T>(g_rdram, guestOffset(address));
         }
 
         template <typename T>
         void poke(uint32_t address, T value)
         {
-            std::memcpy(guest(address), &value, sizeof(T));
+            sc3::memory::write(g_rdram, guestOffset(address), &value, sizeof(T));
         }
 
         uint32_t peek32(uint32_t address) { return peek<uint32_t>(address); }
@@ -661,7 +659,6 @@ namespace sc3::offscreen
         void hooked(uint8_t *rdram, R5900Context *ctx, Runtime *runtime)
         {
             g_rdram = rdram;
-            g_spr = bozo::port::scratchpad(runtime);
             Hook(rdram, ctx, runtime);
         }
     }

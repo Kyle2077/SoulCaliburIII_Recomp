@@ -95,6 +95,8 @@ namespace sc3::memory
         {
             if (offset > end || count > end - offset)
                 throw std::out_of_range("SC3 memory range");
+            if (!count)
+                return void(fn(offset == end ? span(end - 1, 1) + 1 : span(offset, 1), 0));
             while (count)
             {
                 const uint32_t left = available(offset);
@@ -108,57 +110,68 @@ namespace sc3::memory
 #endif
 
     template <class Byte>
-    inline Byte *at(Byte *ram, uint32_t offset, uint32_t count = 1)
+    inline Byte *view(Byte *ram, uint32_t offset, uint32_t count)
     {
 #ifdef SC3_NATIVE_MEMORY
-        if (!enabled)
-            return ram + offset;
-        if (auto *p = reinterpret_cast<const Storage *>(ram)->span(offset, count))
-            return p;
-        throw std::out_of_range("SC3 non-contiguous memory view");
-#else
+        if (enabled)
+            return reinterpret_cast<const Storage *>(ram)->span(offset, count);
+#endif
         (void)count;
         return ram + offset;
-#endif
     }
 
-#ifdef SC3_NATIVE_MEMORY
-    template <class T>
-    inline T load(const uint8_t *ram, uint32_t offset)
+    template <class Byte>
+    inline Byte *at(Byte *ram, uint32_t offset, uint32_t count = 1)
     {
-        const auto *storage = reinterpret_cast<const Storage *>(ram);
-        T v;
-        if (!enabled)
-            std::memcpy(&v, ram + offset, sizeof(T));
-        else if (const auto *p = storage->span(offset, sizeof(T)))
-            std::memcpy(&v, p, sizeof(T));
+        auto *p = view(ram, offset, count);
+#ifdef SC3_NATIVE_MEMORY
+        if (!p)
+            throw std::out_of_range("SC3 non-contiguous memory view");
+#endif
+        return p;
+    }
+
+    inline void read(const uint8_t *ram, uint32_t offset, void *dest, uint32_t count)
+    {
+        if (!count)
+            return;
+        if (const auto *p = view(ram, offset, count))
+            std::memcpy(dest, p, count);
+#ifdef SC3_NATIVE_MEMORY
         else
         {
-            auto *out = reinterpret_cast<uint8_t *>(&v);
-            storage->visit(offset, sizeof(T), [&](uint8_t *p, uint32_t n) {
+            auto *out = static_cast<uint8_t *>(dest);
+            reinterpret_cast<const Storage *>(ram)->visit(offset, count, [&](uint8_t *p, uint32_t n) {
                 std::memcpy(out, p, n);
                 out += n;
             });
         }
+#endif
+    }
+
+    template <class T>
+    inline T load(const uint8_t *ram, uint32_t offset)
+    {
+        T v;
+        read(ram, offset, &v, sizeof(v));
         return v;
     }
-#endif
 
     inline void write(uint8_t *ram, uint32_t offset, const void *src, uint32_t count)
     {
-#ifdef SC3_NATIVE_MEMORY
-        if (!enabled)
-        {
-            std::memcpy(ram + offset, src, count);
+        if (!count)
             return;
+        if (auto *p = view(ram, offset, count))
+            std::memcpy(p, src, count);
+#ifdef SC3_NATIVE_MEMORY
+        else
+        {
+            auto *from = static_cast<const uint8_t *>(src);
+            reinterpret_cast<Storage *>(ram)->visit(offset, count, [&](uint8_t *p, uint32_t n) {
+                std::memcpy(p, from, n);
+                from += n;
+            });
         }
-        auto *from = static_cast<const uint8_t *>(src);
-        reinterpret_cast<Storage *>(ram)->visit(offset, count, [&](uint8_t *p, uint32_t n) {
-            std::memcpy(p, from, n);
-            from += n;
-        });
-#else
-        std::memcpy(ram + offset, src, count);
 #endif
     }
 }

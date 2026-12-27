@@ -380,7 +380,7 @@ namespace sc3::frame
 
         void adxmVsyncSleep(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
-            const uint32_t caller = *reinterpret_cast<uint32_t *>(sc3::memory::at(rdram, getRegU32(ctx, 29) & 0x1FFFFFFu));
+            const uint32_t caller = sc3::memory::load<uint32_t>(rdram, getRegU32(ctx, 29) & 0x1FFFFFFu);
             if (getRegU32(ctx, 31) == addr::AdxmVsyncSleepReturn && caller == addr::MovieFrameWaitReturn)
             {
                 ot::presentAlone();
@@ -399,7 +399,7 @@ namespace sc3::frame
 
         void padSetCallback(uint8_t *rdram, R5900Context *ctx, PS2Runtime *)
         {
-            auto *current = reinterpret_cast<uint32_t *>(sc3::memory::at(rdram, addr::PadCallback));
+            auto *current = reinterpret_cast<uint32_t *>(sc3::memory::at(rdram, addr::PadCallback, sizeof(uint32_t)));
             setReturnU32(ctx, *current);
             *current = getRegU32(ctx, 4);
             ctx->pc = getRegU32(ctx, 31);

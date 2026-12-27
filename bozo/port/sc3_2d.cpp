@@ -541,8 +541,10 @@ namespace sc3
             {
                 if ((at & kRamMask) + static_cast<uint64_t>(bytes) > kRamMask + 1ull)
                     return nullptr;
-                const uint8_t *from = sc3::memory::at(s.rdram, at & kRamMask, bytes);
-                texels.insert(texels.end(), from, from + std::min(bytes, want - static_cast<uint32_t>(texels.size())));
+                const uint32_t start = static_cast<uint32_t>(texels.size());
+                const uint32_t count = std::min(bytes, want - start);
+                texels.resize(start + count);
+                sc3::memory::read(s.rdram, at & kRamMask, texels.data() + start, count);
                 if (texels.size() >= want)
                     break;
             }
@@ -742,8 +744,8 @@ namespace sc3
             const uint32_t at = buffer->second;
             if (!at || at > kRamMask + 1u - bytes)
                 return {};
-            const auto *pixels = sc3::memory::at(s.rdram, at, bytes);
-            if (!std::all_of(pixels, pixels + bytes, [](uint8_t v) { return !v; }))
+            const auto *pixels = sc3::memory::view(s.rdram, at, bytes);
+            if (!pixels || !std::all_of(pixels, pixels + bytes, [](uint8_t v) { return !v; }))
                 return {};
             const uint64_t key = (out.tex0 & 0x3fff00000ull) | (uint64_t(out.width) << 36) | out.height;
             auto &clear = s.clearedMovies[key];

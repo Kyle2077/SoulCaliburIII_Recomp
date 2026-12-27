@@ -193,7 +193,7 @@ namespace sc3
             const uint32_t address = game.leaf + offset;
             if (offset == texture_keys::kNoSource || address < game.lo || address > game.hi || game.hi - address < bytes)
                 return nullptr;
-            return sc3::memory::at(game.rdram, address & 0x01FFFFFFu, bytes);
+            return sc3::memory::view(game.rdram, address & 0x01FFFFFFu, bytes);
         };
         uint32_t palette[256];
         texture_keys::packPalette(*list.records, key.palette, palette);

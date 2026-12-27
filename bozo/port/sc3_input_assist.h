@@ -18,9 +18,7 @@ namespace sc3::assist
 
     template <class T> T read(const uint8_t *ram, uint32_t at)
     {
-        T x;
-        std::memcpy(&x, sc3::memory::at(ram, at, sizeof x), sizeof x);
-        return x;
+        return sc3::memory::load<T>(ram, at);
     }
 
     constexpr uint32_t player1 = 0x4b2740, player2 = player1 + 0x1d780;
