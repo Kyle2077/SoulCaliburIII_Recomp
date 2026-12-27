@@ -6,6 +6,7 @@
 // scripts/sc3_movies_extract.py) shows that file's pictures instead, one for each of the disc's, its sound the disc's: a
 // full-screen one any size, a texture one (the menus' previews, a mask movie's alpha in its bottom half) a whole number of
 // times the disc's size each way, the 2D drawing it where the game's texture is (twoD's scale).
+#include "sc3_memory.h"
 #include "sc3_crc32.h"
 #include "sc3_draw.h"
 #include "sc3_film.h"
@@ -1001,14 +1002,14 @@ namespace sc3::movies
             {
                 const uint32_t handle = addr::MwPlySlots + i * kMwPlySlotSize;
                 uint32_t used = 0u;
-                std::memcpy(&used, rdram + handle, 4);
+                std::memcpy(&used, sc3::memory::at(rdram, handle), 4);
                 if (used == 1u)
                     continue;
-                std::memset(rdram + handle, 0, kMwPlySlotSize);
-                std::memcpy(rdram + handle + kMwPlyParameters, rdram + parameters, kMwPlyParametersSize);
+                std::memset(sc3::memory::at(rdram, handle), 0, kMwPlySlotSize);
+                std::memcpy(sc3::memory::at(rdram, handle + kMwPlyParameters), sc3::memory::at(rdram, parameters), kMwPlyParametersSize);
                 const uint32_t usedNow = 1u, noEntry = ~0u;
-                std::memcpy(rdram + handle, &usedNow, 4);
-                std::memcpy(rdram + handle + kMwPlyLastEntry, &noEntry, 4);
+                std::memcpy(sc3::memory::at(rdram, handle), &usedNow, 4);
+                std::memcpy(sc3::memory::at(rdram, handle + kMwPlyLastEntry), &noEntry, 4);
                 created = handle;
             }
             setReturnU32(ctx, created);
@@ -1020,21 +1021,21 @@ namespace sc3::movies
             const uint32_t handle = getRegU32(ctx, 4);
             stopPlayer(handle);
             if (handle != 0u)
-                std::memset(rdram + handle, 0, kMwPlySlotSize);
+                std::memset(sc3::memory::at(rdram, handle), 0, kMwPlySlotSize);
             ctx->pc = getRegU32(ctx, 31);
         }
 
         void pause(uint8_t *rdram, R5900Context *ctx, PS2Runtime *)
         {
             const uint32_t paused = getRegU32(ctx, 5);
-            std::memcpy(rdram + getRegU32(ctx, 4) + kMwPlyPaused, &paused, 4);
+            std::memcpy(sc3::memory::at(rdram, getRegU32(ctx, 4) + kMwPlyPaused), &paused, 4);
             ctx->pc = getRegU32(ctx, 31);
         }
 
         void isPause(uint8_t *rdram, R5900Context *ctx, PS2Runtime *)
         {
             uint32_t paused = 0u;
-            std::memcpy(&paused, rdram + getRegU32(ctx, 4) + kMwPlyPaused, 4);
+            std::memcpy(&paused, sc3::memory::at(rdram, getRegU32(ctx, 4) + kMwPlyPaused), 4);
             setReturnU32(ctx, paused);
             ctx->pc = getRegU32(ctx, 31);
         }

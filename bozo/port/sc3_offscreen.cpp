@@ -5,6 +5,7 @@
 // (set up), 0x1F8598 (each object's volume: two GIF streams by the sign of a triangle's winding, adding and taking away in a
 // count target), 0x1F7530 (the count resolved) and 0x1F6C48 (the frame blended toward the shadow colour where it counted): the
 // count is the Renderer's stencil.
+#include "sc3_memory.h"
 #include "sc3_draw.h"
 #include "sc3_glow.h"
 
@@ -30,7 +31,7 @@ namespace sc3::offscreen
         uint32_t load32(const uint8_t *rdram, uint32_t address)
         {
             uint32_t value = 0;
-            std::memcpy(&value, rdram + (address & 0x01FFFFFFu), 4u);
+            std::memcpy(&value, sc3::memory::at(rdram, address & 0x01FFFFFFu), 4u);
             return value;
         }
 
@@ -39,7 +40,7 @@ namespace sc3::offscreen
 
         uint8_t *guest(uint32_t address)
         {
-            return (address & 0xF0000000u) == kSpr ? g_spr + (address & 0x3FFFu) : g_rdram + (address & kRamMask);
+            return (address & 0xF0000000u) == kSpr ? g_spr + (address & 0x3FFFu) : sc3::memory::at(g_rdram, address & kRamMask);
         }
 
         template <typename T>
@@ -175,7 +176,7 @@ namespace sc3::offscreen
             glow.fix = getRegU32(ctx, 6);
             glow.blurs = std::min<uint32_t>(getRegU32(ctx, 8), 16u);
             uint32_t each;
-            std::memcpy(&each, rdram + addr::Renderer + 0x64u, 4);
+            std::memcpy(&each, sc3::memory::at(rdram, addr::Renderer + 0x64u), 4);
             ++g_glows;
             if (ot::linkLayerBucket(rdram, static_cast<int>(each) - 1, [glow](bozo::render::Renderer &renderer) { drawGlow(renderer, glow); }))
             {
@@ -219,7 +220,7 @@ namespace sc3::offscreen
                     // nearer, covered the sun in the probe from frame to frame: the flare came and went.
                     if (z < 5500u)
                         z = 0u;
-                    std::memcpy(rdram + dest + (j * w + i) * 4u, &z, 4);
+                    std::memcpy(sc3::memory::at(rdram, dest + (j * w + i) * 4u), &z, 4);
                 }
             ctx->pc = getRegU32(ctx, 31);
         }
@@ -676,7 +677,7 @@ namespace sc3::offscreen
         copy.nearest = true;
         copy.textureFunction = bozo::render::Material::TextureFunction::Highlight2;
         float fade = 0.0f;
-        std::memcpy(&fade, rdram + display + 0xE0u, 4u);
+        std::memcpy(&fade, sc3::memory::at(rdram, display + 0xE0u), 4u);
         copy.fog = fade > kFadeOn;
         copy.fogColour = load32(rdram, display + 0x60u);
         bozo::render::Vertex v[6];

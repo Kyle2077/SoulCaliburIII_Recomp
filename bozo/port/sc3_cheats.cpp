@@ -21,6 +21,7 @@
 // - The fortresses: a table from 0x539394, 0x4C each: + 0 its id (a pointer, 0x1Axxxxx), + 4 its size (1 to 4), + 8 its
 //   durability, + 0xC its most (250 to 400), + 0x28 its side (0 none; the player's number changes from one chronicle to
 //   another: taken at each map's start as the side holding the fewest fortresses).
+#include "sc3_memory.h"
 #include "sc3_chronicle.h"
 #include "sc3_draw.h"
 #include "sc3_port.h"
@@ -53,13 +54,13 @@ namespace sc3::cheats
         T get(const uint8_t *rdram, uint32_t address)
         {
             T v;
-            std::memcpy(&v, rdram + (address & 0x1FFFFFFu), sizeof(T));
+            std::memcpy(&v, sc3::memory::at(rdram, address & 0x1FFFFFFu), sizeof(T));
             return v;
         }
         template <typename T>
         void put(uint8_t *rdram, uint32_t address, T v)
         {
-            std::memcpy(rdram + (address & 0x1FFFFFFu), &v, sizeof(T));
+            std::memcpy(sc3::memory::at(rdram, address & 0x1FFFFFFu), &v, sizeof(T));
         }
 
         bool computer(const uint8_t *rdram, uint32_t fighter)
@@ -144,7 +145,7 @@ namespace sc3::cheats
         {
             const uint32_t fighter = getRegU32(ctx, 4);
             if (g_noAi.load(std::memory_order_relaxed) && computer(rdram, fighter))
-                std::memset(rdram + ((fighter + kInput) & 0x1FFFFFFu), 0, kInputBytes);
+                std::memset(sc3::memory::at(rdram, (fighter + kInput) & 0x1FFFFFFu), 0, kInputBytes);
             fn::FighterInput(rdram, ctx, runtime);
         }
     }

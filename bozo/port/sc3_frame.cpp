@@ -1,6 +1,7 @@
 // A frame on BozoEngine with no GS: the kick 0x10F098 in C++ (the draws go to the renderer, the state the GS handler
 // 0x10E658 leaves behind is written at once), the game's DMA driver answered at its own functions so no chain is ever
 // linked or sent, and the frame ends in the main loop's Timer 3 wait.
+#include "sc3_memory.h"
 #include "sc3_port.h"
 #include "sc3_draw.h"
 #include "sc3_plugins.h"
@@ -39,12 +40,12 @@ namespace sc3::frame
         T get(const uint8_t *rdram, uint32_t address)
         {
             T v;
-            std::memcpy(&v, rdram + address, sizeof(T));
+            std::memcpy(&v, sc3::memory::at(rdram, address), sizeof(T));
             return v;
         }
 
         template <typename T>
-        void put(uint8_t *rdram, uint32_t address, T v) { std::memcpy(rdram + address, &v, sizeof(T)); }
+        void put(uint8_t *rdram, uint32_t address, T v) { std::memcpy(sc3::memory::at(rdram, address), &v, sizeof(T)); }
 
         void answered(uint8_t *, R5900Context *ctx, PS2Runtime *) { ctx->pc = getRegU32(ctx, 31); }
 
@@ -204,7 +205,7 @@ namespace sc3::frame
         void fileUpload(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             const uint32_t file = getRegU32(ctx, 5);
-            if (file >= 0x100000u && file < 0x2000000u && rdram[file + 5u] == 0u && rdram[file + 7u] == 0u)
+            if (file >= 0x100000u && file < 0x2000000u && *sc3::memory::at(rdram, file + 5u) == 0u && *sc3::memory::at(rdram, file + 7u) == 0u)
                 std::fprintf(stderr, "[sc3:frame] 0x1177E0 file 0x%x has no entries: index %u, packet 0x%x, ra 0x%x, frame %u, words %08x %08x %08x %08x\n", file,
                              getRegU32(ctx, 6), getRegU32(ctx, 4), getRegU32(ctx, 31), get<uint32_t>(rdram, addr::FrameNumber), get<uint32_t>(rdram, file),
                              get<uint32_t>(rdram, file + 4u), get<uint32_t>(rdram, file + 8u), get<uint32_t>(rdram, file + 12u));
@@ -299,8 +300,8 @@ namespace sc3::frame
                     continue;
                 const size_t room = next - line - 1u; // its letters, its 0 after
                 const char *text = std::strlen(full) <= room ? full : std::strlen(brief) <= room ? brief : nullptr;
-                if (text != nullptr && std::memcmp(rdram + line, text, std::strlen(text) + 1u) != 0)
-                    std::memcpy(rdram + line, text, std::strlen(text) + 1u);
+                if (text != nullptr && std::memcmp(sc3::memory::at(rdram, line), text, std::strlen(text) + 1u) != 0)
+                    std::memcpy(sc3::memory::at(rdram, line), text, std::strlen(text) + 1u);
             }
         }
 
@@ -379,7 +380,7 @@ namespace sc3::frame
 
         void adxmVsyncSleep(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
-            const uint32_t caller = *reinterpret_cast<uint32_t *>(rdram + (getRegU32(ctx, 29) & 0x1FFFFFFu));
+            const uint32_t caller = *reinterpret_cast<uint32_t *>(sc3::memory::at(rdram, getRegU32(ctx, 29) & 0x1FFFFFFu));
             if (getRegU32(ctx, 31) == addr::AdxmVsyncSleepReturn && caller == addr::MovieFrameWaitReturn)
             {
                 ot::presentAlone();
@@ -398,7 +399,7 @@ namespace sc3::frame
 
         void padSetCallback(uint8_t *rdram, R5900Context *ctx, PS2Runtime *)
         {
-            auto *current = reinterpret_cast<uint32_t *>(rdram + addr::PadCallback);
+            auto *current = reinterpret_cast<uint32_t *>(sc3::memory::at(rdram, addr::PadCallback));
             setReturnU32(ctx, *current);
             *current = getRegU32(ctx, 4);
             ctx->pc = getRegU32(ctx, 31);
@@ -422,17 +423,17 @@ namespace sc3::frame
                 return get<uint32_t>(rdram, addr::FrameLists + limit) < get<uint32_t>(rdram, addr::Renderer + used);
             };
             const uint32_t counts = addr::Renderer + 0x80u + (get<uint32_t>(rdram, addr::Renderer + 0x38u) ^ 1u);
-            const uint8_t signalsA = rdram[counts + 0x16u];
-            const uint8_t signalsB = rdram[counts + 0x18u];
+            const uint8_t signalsA = *sc3::memory::at(rdram, counts + 0x16u);
+            const uint8_t signalsB = *sc3::memory::at(rdram, counts + 0x18u);
             g_frameOpen = true;
             if (overBudget(0x28u, 0x68u) || overBudget(0x2Cu, 0x6Cu) || overBudget(0x34u, 0x74u) || overBudget(0x30u, 0x70u) ||
-                get<uint16_t>(rdram, addr::FrameLists + 0x3Eu) != 0u || rdram[addr::OverBudget] != 0u)
+                get<uint16_t>(rdram, addr::FrameLists + 0x3Eu) != 0u || *sc3::memory::at(rdram, addr::OverBudget) != 0u)
             {
-                rdram[addr::FrameSkipped] = 1u;
+                *sc3::memory::at(rdram, addr::FrameSkipped) = 1u;
                 put<uint16_t>(rdram, addr::FrameLists + 0x3Eu, 0u);
-                rdram[addr::Renderer + 0x93u] = signalsB;
-                rdram[addr::FinishFlag] = 1u;
-                rdram[addr::Renderer + 0x92u] = signalsA;
+                *sc3::memory::at(rdram, addr::Renderer + 0x93u) = signalsB;
+                *sc3::memory::at(rdram, addr::FinishFlag) = 1u;
+                *sc3::memory::at(rdram, addr::Renderer + 0x92u) = signalsA;
                 put<uint32_t>(rdram, addr::KickedFrameNumber, 0u);
                 put<uint16_t>(rdram, addr::Renderer + 0x82u, 1u);
                 ot::dropFrame(rdram);
@@ -440,13 +441,13 @@ namespace sc3::frame
                 ctx->pc = getRegU32(ctx, 31);
                 return;
             }
-            rdram[addr::FrameSkipped] = 0u;
+            *sc3::memory::at(rdram, addr::FrameSkipped) = 0u;
             put<uint32_t>(rdram, addr::KickedFrameNumber, get<uint32_t>(rdram, addr::FrameNumber));
             put<uint16_t>(rdram, addr::Renderer + 0x90u, 0u);
             ot::kick(rdram, ctx, runtime);
-            rdram[addr::Renderer + 0x93u] = signalsB;
-            rdram[addr::Renderer + 0x92u] = signalsA;
-            rdram[addr::FinishFlag] = 1u;
+            *sc3::memory::at(rdram, addr::Renderer + 0x93u) = signalsB;
+            *sc3::memory::at(rdram, addr::Renderer + 0x92u) = signalsA;
+            *sc3::memory::at(rdram, addr::FinishFlag) = 1u;
             put<uint32_t>(rdram, addr::FinishCount, get<uint32_t>(rdram, addr::FinishCount) + 1u);
             put<uint16_t>(rdram, addr::Renderer + 0x82u, 1u);
             put<uint32_t>(rdram, addr::Signals, 0u);

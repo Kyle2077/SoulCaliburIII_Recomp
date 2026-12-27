@@ -1,6 +1,7 @@
 // SC3's 3D parts in plain C++: the hooks at the game's per-part calls find each part in the mesh pack and shade it under the
 // header and material the game sends (the microprograms' arithmetic), and the draw joins the native ordering table where the
 // game links the part's packet. RECOMP_NOTES "Native meshes". No VIF or GIF packet is read or needed: there is no VU1 path.
+#include "sc3_memory.h"
 #include "sc3_pcsx2.h"
 #include "sc3_draw.h"
 #include "sc3_meshes.h"
@@ -231,7 +232,7 @@ namespace sc3
             if ((address & 0xF0000000u) == kScratchpad)
                 std::memcpy(&value, g_state.scratchpad + (address & 0x3FFCu), 4);
             else
-                std::memcpy(&value, g_state.rdram + (address & kRamMask & ~3u), 4);
+                std::memcpy(&value, sc3::memory::at(g_state.rdram, address & kRamMask & ~3u), 4);
             return value;
         }
 
@@ -240,7 +241,7 @@ namespace sc3
             if ((address & 0xF0000000u) == kScratchpad)
                 std::memcpy(g_state.scratchpad + (address & 0x3FFCu), &value, 4);
             else
-                std::memcpy(g_state.rdram + (address & kRamMask & ~3u), &value, 4);
+                std::memcpy(sc3::memory::at(g_state.rdram, address & kRamMask & ~3u), &value, 4);
         }
 
         uint32_t sp32(uint32_t offset) { return peek32(kScratchpad + offset); }
