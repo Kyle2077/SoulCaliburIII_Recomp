@@ -349,6 +349,29 @@ namespace sc3::fonts
             const float stripe = std::sin((x * 0.6f + y) / kMarbleScale * 3.14159265f + kMarbleTurb * turb);
             return std::pow(1.0f - std::fabs(stripe), kMarbleSharp);
         }
+        struct TimerEffects
+        {
+            struct Sample
+            {
+                float scratch = -1.0f, marble = 0.0f;
+            };
+            static constexpr size_t width = 448, height = 576;
+            std::vector<Sample> samples = std::vector<Sample>(width * height);
+
+            const Sample *at(size_t x, size_t y)
+            {
+                if (x >= width || y >= height)
+                    return nullptr;
+                Sample &sample = samples[y * width + x];
+                if (sample.scratch < 0.0f)
+                {
+                    sample.scratch = scratchAt(static_cast<float>(x), static_cast<float>(y));
+                    sample.marble = marbleAt(static_cast<float>(x), static_cast<float>(y));
+                }
+                return &sample;
+            }
+        };
+
         float rampChannel(float light, int shift, uint32_t palette)
         {
             const RampStop *ramp = palette == 1u ? kGoldRamp : palette == 2u ? kBlueRamp : palette == 3u ? kRedRamp : kTitleRamp;
@@ -521,8 +544,11 @@ namespace sc3::fonts
                            });
         }
 
-        Word make(Face face, const std::vector<Line> &lines, bool shadow, bool underline, uint32_t colour, uint32_t bottom, uint32_t middle)
+        Word make(Face face, const std::vector<Line> &lines, bool shadow, bool underline, uint32_t colour, uint32_t bottom, uint32_t middle,
+                  TimerEffects *effects = nullptr)
         {
+            if ((face != Face::Timer && face != Face::TimerSign) || !(colour & kTitleWorn) || !(colour & kTitleMarble))
+                effects = nullptr;
             Loaded &l = loaded(face);
             const float scale = l.scale, outline = kFaces[static_cast<int>(face)].outline;
             int ascent, descent, gap;
@@ -835,13 +861,14 @@ namespace sc3::fonts
                         const float grain = kBrushA * grainAt(px, py, kBrushLong, kBrushThin, 1u) + (1.0f - kBrushA) * grainAt(px, py, kBrushLong * 0.3f, kBrushThin * 0.7f, 2u) - 0.5f;
                         v *= 1.0f + 2.0f * kGrain * grain;
                         // Worn: a glint along the lit faces' top (their light from the key near full), scratches and pits.
+                        const auto *sample = effects ? effects->at(x, y) : nullptr;
                         if (colour & kTitleWorn)
                         {
                             v += kGlint * std::pow(key, 6.0f);
-                            v *= 1.0f - kScratch * scratchAt(px, py) - kPits * pitAt(px, py);
+                            v *= 1.0f - kScratch * (sample ? sample->scratch : scratchAt(px, py)) - kPits * pitAt(px, py);
                         }
                         if (colour & kTitleMarble)
-                            v *= 1.0f - kMarble * marbleAt(px, py);
+                            v *= 1.0f - kMarble * (sample ? sample->marble : marbleAt(px, py));
                         const float band = along < kBandAt ? (kBandAt - along) / kBandAt : (along - kBandAt) / (1.0f - kBandAt);
                         lit = std::clamp(v * (1.0f - kBandDrop * std::pow(band, kRampEnds)), 0.0f, 1.0f);
                         // Its middle tones darker, its brightest kept (more contrast: the game's deep gold; 09/12, C).
@@ -1174,6 +1201,7 @@ namespace sc3::fonts
 
         void work()
         {
+            TimerEffects effects;
             for (;;)
             {
                 Key key;
@@ -1184,7 +1212,7 @@ namespace sc3::fonts
                     pictures().jobs.pop_front();
                 }
                 const auto &[face, lines, shadow, underline, colour, bottom, middle] = key;
-                Word word = make(static_cast<Face>(face), lines, shadow, underline, colour, bottom, middle);
+                Word word = make(static_cast<Face>(face), lines, shadow, underline, colour, bottom, middle, &effects);
                 std::lock_guard<std::mutex> lock(pictures().mutex);
                 auto it = pictures().kept.find(key);
                 if (it != pictures().kept.end())
