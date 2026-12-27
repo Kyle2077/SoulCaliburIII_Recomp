@@ -16,16 +16,13 @@ namespace sc3::packet
             const int64_t flat = memory.flatOffset(ram, bytes);
             if (flat >= 0 && flat < bozo::kRamSize)
             {
-                // With a resolver, visit splits the 16 KiB scratchpad into host pages. Keep both mappings per quadword then.
-                uint8_t *base = nullptr;
-                memory.visit(bozo::kFlatScratchpadOffset, bozo::kScratchpadBytes, [&](uint8_t *p, uint32_t n) {
-                    if (n == bozo::kScratchpadBytes)
-                        base = p;
-                });
-                if (base)
+                // A zero-byte visit calls the visitor once for flat memory and never enters the resolver's page loop.
+                bool flatOnly = false;
+                memory.visit(0, 0, [&](uint8_t *, uint32_t) { flatOnly = true; });
+                if (flatOnly)
                 {
                     uint8_t *r = memory.flat() + flat;
-                    uint8_t *s = base + offset;
+                    uint8_t *s = memory.scratchpad() + offset;
                     std::memcpy(toScratchpad ? s : r, toScratchpad ? r : s, bytes);
                     return;
                 }
