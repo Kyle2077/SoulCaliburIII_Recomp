@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <map>
@@ -174,15 +175,16 @@ namespace sc3
         return decoded->second->rgba.empty() ? nullptr : decoded->second;
     }
 
-    // The game's palette words where its upload data has them, and the CRC-32 of its texels' upload data (one frame in
-    // eight), against the disc's (palette record, key CRC). Changed palette: the pack's texels under the game's colours.
-    // Changed texels are counted and keep the pack's.
     TexturePtr TextureKeys::live(const List &list, const Key &key, const GameData &game)
     {
         Live &live = m_live[{&key, game.leaf}];
         if (live.upload == game.upload)
             return live.texture;
-        const bool texelsDue = live.upload == ~0ull || ((game.frame + texture_keys::stableId(list, key)) & 7u) == 0u;
+        static const bool checkTexels = [] {
+            const char *v = std::getenv("SC3_STATS");
+            return v && *v && *v != '0';
+        }();
+        const bool texelsDue = checkTexels && (live.upload == ~0ull || ((game.frame + texture_keys::stableId(list, key)) & 7u) == 0u);
         live.upload = game.upload;
         ++m_liveStats.checked;
         const auto at = [&](uint32_t offset, uint32_t bytes) -> const uint8_t *

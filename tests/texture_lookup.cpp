@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <string_view>
 #include <thread>
 
 namespace sc3::texture_dump
@@ -417,8 +418,9 @@ static void checkDds()
     }
 }
 
-int main()
+int main(int argc, char **argv)
 {
+    const bool expectTexelStats = argc == 2 && std::string_view(argv[1]) == "--expect-texel-stats";
     checkNames();
     checkPagePadding();
     checkDds();
@@ -434,16 +436,19 @@ int main()
     list.records = &records;
     list.sources.assign(16, 0xffffffffu);
     list.sources[0] = 0;
+    list.sources.insert(list.sources.end(), {4, 1});
     auto &key = list.keys.emplace_back();
     key.tex0 = uint64_t{PSMT4} << 20;
     key.width = key.height = 1;
     key.firstEntry = 1u << 31;
     key.paletteEntries = 16;
     key.palette = 1;
+    key.runs = 1;
+    key.crc = 0xd202ef8d;
     list.byKey.emplace(key.tex0 ^ 2u ^ (1u << 17), 0);
     TextureKeys::Entry entry{&list};
-    uint8_t ram[] = {1, 2, 3, 4};
-    TextureKeys::GameData game{ram, 0, 0, 4, 0, 1};
+    uint8_t ram[] = {1, 2, 3, 4, 1};
+    TextureKeys::GameData game{ram, 0, 0, sizeof(ram), 1, 1};
     auto lookup = [&] { return pack.texture(entry, key.tex0, 1, 1, &game, TextureKeys::Match::Inferred); };
     key.firstEntry = 1u << 30;
     assert(!lookup() && !pack.texture(entry, key.tex0, 1, 1));
@@ -457,10 +462,24 @@ int main()
     key.palette = 0xffffffffu;
     assert(!lookup());
     key.palette = 1;
-    assert(lookup()->rgba[0] == 0x04030201);
+    const auto original = lookup();
+    assert(original->rgba[0] == 0x04030201 && lookup() == original);
+    auto stats = pack.takeLiveStats();
+    assert(stats.checked == 1 && stats.palettes == 1 && stats.outside == 0);
+    assert(stats.bytes == (expectTexelStats ? 1u : 0u) && stats.texels == stats.bytes);
     ram[0] = 5;
     ++game.upload;
-    assert(lookup()->rgba[0] == 0x04030205);
+    const auto changed = lookup();
+    assert(changed->rgba[0] == 0x04030205 && changed->key != original->key);
+    stats = pack.takeLiveStats();
+    assert(stats.checked == 1 && stats.bytes == 0 && stats.texels == 0);
+    ram[0] = 1;
+    ram[4] = 0;
+    game.frame = 8;
+    ++game.upload;
+    assert(lookup() == original);
+    stats = pack.takeLiveStats();
+    assert(stats.bytes == (expectTexelStats ? 1u : 0u) && stats.texels == 0);
     ram[0] = 6;
     pack.forgetLive();
     assert(lookup()->rgba[0] == 0x04030206);
