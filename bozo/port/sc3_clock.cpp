@@ -1,6 +1,7 @@
 // The game's two time sources on the EE clock, no timer behind them: the lines (a free count of horizontal blanks, what
 // the frame budget and the vblank handler read) and the frame clock (a count of 512 cycles the main loop restarts each
 // frame). recomp/sc3_patches.txt turns the main loop's register accesses into calls of these.
+#include "sc3_memory.h"
 #include "sc3_port.h"
 
 #include "bozo/app/precise_sleep.h"
@@ -54,14 +55,14 @@ namespace sc3::clock
         uint32_t word(const uint8_t *rdram, uint32_t address)
         {
             uint32_t v;
-            std::memcpy(&v, rdram + address, 4);
+            std::memcpy(&v, sc3::memory::at(rdram, address, 4), 4);
             return v;
         }
 
         uint32_t since(const uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, uint32_t mark)
         {
             uint16_t from;
-            std::memcpy(&from, rdram + word(rdram, addr::LineMarks) + mark, 2);
+            std::memcpy(&from, sc3::memory::at(rdram, word(rdram, addr::LineMarks) + mark, 2), 2);
             const uint32_t count = lines(runtime, ctx);
             return count < from ? count + 0x10000u - from : count - from;
         }

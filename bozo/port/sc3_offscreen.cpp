@@ -5,6 +5,7 @@
 // (set up), 0x1F8598 (each object's volume: two GIF streams by the sign of a triangle's winding, adding and taking away in a
 // count target), 0x1F7530 (the count resolved) and 0x1F6C48 (the frame blended toward the shadow colour where it counted): the
 // count is the Renderer's stencil.
+#include "sc3_memory.h"
 #include "sc3_draw.h"
 #include "sc3_glow.h"
 
@@ -30,30 +31,28 @@ namespace sc3::offscreen
         uint32_t load32(const uint8_t *rdram, uint32_t address)
         {
             uint32_t value = 0;
-            std::memcpy(&value, rdram + (address & 0x01FFFFFFu), 4u);
+            std::memcpy(&value, sc3::memory::at(rdram, address & 0x01FFFFFFu, 4u), 4u);
             return value;
         }
 
-        uint8_t *g_rdram = nullptr, *g_spr = nullptr;
+        uint8_t *g_rdram = nullptr;
         uint64_t g_frames = 0, g_glows = 0, g_setups = 0, g_volumes = 0, g_volumesDropped = 0, g_triangles = 0, g_darkens = 0;
 
-        uint8_t *guest(uint32_t address)
+        uint32_t guestOffset(uint32_t address)
         {
-            return (address & 0xF0000000u) == kSpr ? g_spr + (address & 0x3FFFu) : g_rdram + (address & kRamMask);
+            return (address & 0xF0000000u) == kSpr ? bozo::kRamSize + (address & 0x3FFFu) : (address & kRamMask);
         }
 
         template <typename T>
         T peek(uint32_t address)
         {
-            T value;
-            std::memcpy(&value, guest(address), sizeof(T));
-            return value;
+            return sc3::memory::load<T>(g_rdram, guestOffset(address));
         }
 
         template <typename T>
         void poke(uint32_t address, T value)
         {
-            std::memcpy(guest(address), &value, sizeof(T));
+            sc3::memory::write(g_rdram, guestOffset(address), &value, sizeof(T));
         }
 
         uint32_t peek32(uint32_t address) { return peek<uint32_t>(address); }
@@ -175,7 +174,7 @@ namespace sc3::offscreen
             glow.fix = getRegU32(ctx, 6);
             glow.blurs = std::min<uint32_t>(getRegU32(ctx, 8), 16u);
             uint32_t each;
-            std::memcpy(&each, rdram + addr::Renderer + 0x64u, 4);
+            std::memcpy(&each, sc3::memory::at(rdram, addr::Renderer + 0x64u, 4), 4);
             ++g_glows;
             if (ot::linkLayerBucket(rdram, static_cast<int>(each) - 1, [glow](bozo::render::Renderer &renderer) { drawGlow(renderer, glow); }))
             {
@@ -219,7 +218,7 @@ namespace sc3::offscreen
                     // nearer, covered the sun in the probe from frame to frame: the flare came and went.
                     if (z < 5500u)
                         z = 0u;
-                    std::memcpy(rdram + dest + (j * w + i) * 4u, &z, 4);
+                    std::memcpy(sc3::memory::at(rdram, dest + (j * w + i) * 4u, 4), &z, 4);
                 }
             ctx->pc = getRegU32(ctx, 31);
         }
@@ -660,7 +659,6 @@ namespace sc3::offscreen
         void hooked(uint8_t *rdram, R5900Context *ctx, Runtime *runtime)
         {
             g_rdram = rdram;
-            g_spr = bozo::port::scratchpad(runtime);
             Hook(rdram, ctx, runtime);
         }
     }
@@ -676,7 +674,7 @@ namespace sc3::offscreen
         copy.nearest = true;
         copy.textureFunction = bozo::render::Material::TextureFunction::Highlight2;
         float fade = 0.0f;
-        std::memcpy(&fade, rdram + display + 0xE0u, 4u);
+        std::memcpy(&fade, sc3::memory::at(rdram, display + 0xE0u, 4u), 4u);
         copy.fog = fade > kFadeOn;
         copy.fogColour = load32(rdram, display + 0x60u);
         bozo::render::Vertex v[6];

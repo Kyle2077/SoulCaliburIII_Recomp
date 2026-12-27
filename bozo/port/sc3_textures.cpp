@@ -1,5 +1,6 @@
 // SC3's texture pack at the game's per-part hooks: which upload lists the frame being built has CALLed, from the game's own
 // command list, and where the game read them from ROOT.OLK. Nothing is uploaded: a part's draw takes its texture from here.
+#include "sc3_memory.h"
 #include "sc3_draw.h"
 #include "sc3_loaded_reads.h"
 #include "sc3_meshes.h"
@@ -52,7 +53,7 @@ namespace sc3::textures
         uint32_t peek32(uint32_t address)
         {
             uint32_t value = 0;
-            std::memcpy(&value, g_rdram + (address & 0x01FFFFFFu & ~3u), 4);
+            std::memcpy(&value, sc3::memory::at(g_rdram, address & 0x01FFFFFFu & ~3u, 4), 4);
             return value;
         }
 

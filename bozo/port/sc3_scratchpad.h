@@ -16,14 +16,15 @@ namespace sc3::packet
             const int64_t flat = memory.flatOffset(ram, bytes);
             if (flat >= 0 && flat < bozo::kRamSize)
             {
-                // A zero-byte visit calls the visitor once for flat memory and never enters the resolver's page loop.
-                bool flatOnly = false;
-                memory.visit(0, 0, [&](uint8_t *, uint32_t) { flatOnly = true; });
-                if (flatOnly)
+                bool direct = false;
+                memory.visit(0, 0, [&](uint8_t *, uint32_t) { direct = true; });
+                if (direct)
                 {
-                    uint8_t *r = memory.flat() + flat;
                     uint8_t *s = memory.scratchpad() + offset;
-                    std::memcpy(toScratchpad ? s : r, toScratchpad ? r : s, bytes);
+                    memory.visit(static_cast<uint32_t>(flat), bytes, [&](uint8_t *r, uint32_t n) {
+                        std::memcpy(toScratchpad ? s : r, toScratchpad ? r : s, n);
+                        s += n;
+                    });
                     return;
                 }
             }

@@ -1,5 +1,6 @@
 // SC3's 2D builders in C++ (word-equal rewrites of their MIPS, checked against the game's packets on the old base:
 // RECOMP_NOTES "Native 2D"), drawn through the native ordering table (sc3_ot.h). Textures from the 2D pack by file key.
+#include "sc3_buffer.h"
 #include "sc3_pcsx2.h"
 #include "sc3_draw.h"
 #include "sc3_buttons.h"
@@ -227,7 +228,7 @@ namespace sc3
         {
             if ((address & 0xF0000000u) == kScratchpad)
                 return g_state.scratchpad + (address & 0x3FFFu & ~(size - 1u));
-            return g_state.rdram + (address & kRamMask & ~(size - 1u));
+            return sc3::memory::at(g_state.rdram, address & kRamMask & ~(size - 1u), size);
         }
 
         template <typename T>
@@ -540,8 +541,10 @@ namespace sc3
             {
                 if ((at & kRamMask) + static_cast<uint64_t>(bytes) > kRamMask + 1ull)
                     return nullptr;
-                const uint8_t *from = s.rdram + (at & kRamMask);
-                texels.insert(texels.end(), from, from + std::min(bytes, want - static_cast<uint32_t>(texels.size())));
+                const uint32_t start = static_cast<uint32_t>(texels.size());
+                const uint32_t count = std::min(bytes, want - start);
+                texels.resize(start + count);
+                sc3::memory::read(s.rdram, at & kRamMask, texels.data() + start, count);
                 if (texels.size() >= want)
                     break;
             }
@@ -739,14 +742,18 @@ namespace sc3
                 return {};
             const uint32_t bytes = out.width * out.height * 4;
             const uint32_t at = buffer->second;
-            if (!at || at > kRamMask + 1u - bytes || !std::all_of(s.rdram + at, s.rdram + at + bytes, [](uint8_t v) { return !v; }))
+            if (!at || at > kRamMask + 1u - bytes)
+                return {};
+            std::vector<uint8_t> scratch;
+            const auto *pixels = sc3::memory::buffer(s.rdram, at, bytes, scratch);
+            if (!std::all_of(pixels, pixels + bytes, [](uint8_t v) { return !v; }))
                 return {};
             const uint64_t key = (out.tex0 & 0x3fff00000ull) | (uint64_t(out.width) << 36) | out.height;
             auto &clear = s.clearedMovies[key];
             if (!clear)
             {
                 auto image = std::make_shared<bozo::render::Texture>();
-                packs::TextureRecord record{packs::PSMCT32, out.width, out.height, packs::TexelBytes::view(s.rdram + at, bytes)};
+                packs::TextureRecord record{packs::PSMCT32, out.width, out.height, packs::TexelBytes::view(pixels, bytes)};
                 uint32_t palette[256] = {};
                 pcsx2::decode(*image, out.width, out.height, record, palette);
                 pcsx2::note(image, out.tex0, record, palette);

@@ -1,0 +1,31 @@
+--- a/host/free_host.cpp
++++ b/host/free_host.cpp
+@@ -64,7 +64,7 @@
+             for (Watch &w : watches)
+             {
+-                if (w.seen && std::memcmp(w.last, mem + w.address, sizeof(w.last)) == 0)
++                if (w.seen && std::memcmp(w.last, sc3::memory::at(mem, w.address, sizeof(w.last)), sizeof(w.last)) == 0)
+                     continue;
+-                std::memcpy(w.last, mem + w.address, sizeof(w.last));
++                std::memcpy(w.last, sc3::memory::at(mem, w.address, sizeof(w.last)), sizeof(w.last));
+                 w.seen = true;
+                 std::string hex, text;
+@@ -292,8 +292,8 @@
+             return false;
+         }
+-        std::memcpy(ram + elf.imageBase(), image.data(), image.size());
++        sc3::memory::write(ram, elf.imageBase(), image.data(), static_cast<uint32_t>(image.size()));
+         const uint32_t bootWords[2] = {0x01800000u, 0x00001F80u};
+-        std::memcpy(ram + 0x2F0, &bootWords[0], 4);
+-        std::memcpy(ram + 0x2F8, &bootWords[1], 4);
++        std::memcpy(sc3::memory::at(ram, 0x2F0), &bootWords[0], 4);
++        std::memcpy(sc3::memory::at(ram, 0x2F8), &bootWords[1], 4);
+
+         for (const ElfSymbol &s : elf.symbols())
+@@ -882,5 +882,5 @@
+             memory.visit(0, kConsoleRamSize, [&](const uint8_t *p, uint32_t n) { ram.update(p, n); });
+             fr.ram = ram.digest();
+-            fr.scratchpad = hash::xxh64(memory.flat() + kFlatScratchpadOffset, 0x4000, 0);
++            fr.scratchpad = hash::xxh64(memory.scratchpad(), 0x4000, 0);
+             std::vector<int32_t> order;
+             d_->kernel().runOrder(order);

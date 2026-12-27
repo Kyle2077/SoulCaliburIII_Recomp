@@ -4,6 +4,7 @@
 // and other input data. A/B/K/G use bits 0..3. +0x2880 indexes this frame.
 #pragma once
 
+#include "sc3_memory.h"
 #include <atomic>
 #include <cstdint>
 #include <cstring>
@@ -17,9 +18,7 @@ namespace sc3::assist
 
     template <class T> T read(const uint8_t *ram, uint32_t at)
     {
-        T x;
-        std::memcpy(&x, ram + at, sizeof x);
-        return x;
+        return sc3::memory::load<T>(ram, at);
     }
 
     constexpr uint32_t player1 = 0x4b2740, player2 = player1 + 0x1d780;

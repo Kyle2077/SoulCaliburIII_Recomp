@@ -14,8 +14,12 @@ namespace sc3::decomp
         size_t size = 0;
 
         template <typename T>
-        static bool mapped(uint32_t address)
+        bool mapped(uint32_t address) const
         {
+#ifdef SC3_NATIVE_MEMORY
+            if (sc3::memory::enabled && address < bozo::kRamSize)
+                return reinterpret_cast<const sc3::memory::Storage *>(ram)->span(address, sizeof(T)) != nullptr;
+#endif
             return address <= bozo::kRamSize - sizeof(T) ||
                    address - bozo::kScratchpadAt <= bozo::kScratchpadSize - sizeof(T);
         }

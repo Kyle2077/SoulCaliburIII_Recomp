@@ -1,0 +1,15 @@
+--- a/net/lockstep.cpp
++++ b/net/lockstep.cpp
+@@ -4,4 +4,5 @@
+
+ #include "bozo/hash.h"
++#include "sc3_memory.h"
+ #include "bozo/net/rules.h"
+
+@@ -639,5 +640,5 @@
+         if (testCorruptAt_ && frames >= testCorruptAt_)
+         {
+-            host_.eeRam()[0x00100000u] ^= 0x5Au;
++            *sc3::memory::at(host_.eeRam(), 0x00100000u) ^= 0x5Au;
+             testCorruptAt_ = 0;
+             say("Test: a byte of EE RAM was changed on purpose.");

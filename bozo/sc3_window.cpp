@@ -13,6 +13,7 @@
 #include "sc3_buttons.h"
 #include "sc3_settings.h"
 #include "sc3_plugins.h"
+#include "port/sc3_memory.h"
 
 #include "bozo/app/app.h"
 #include "bozo/app/audio_device.h"
@@ -406,6 +407,9 @@ int main(int argc, char **argv)
         scripted = scripted || !script.empty();
     if (const char *off = std::getenv("SC3_NO_PLUGINS"); !(off && *off && *off != '0') && !bozo::det::enabled() && !scripted)
         sc3::plugins::enable(bozo::app::executableDirectory() / "plugins", pluginHooks());
+#ifdef SC3_NATIVE_MEMORY
+    sc3::memory::enabled = true;
+#endif
     bozo::port::Registry registry;
     if (!sc3::installPort("sc3", registry))
         return 2;

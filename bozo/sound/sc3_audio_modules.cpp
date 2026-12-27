@@ -1,3 +1,4 @@
+#include "../port/sc3_memory.h"
 #include "sc3_audio.h"
 #include "sc3_announcer.h"
 
@@ -21,31 +22,31 @@ namespace sc3::audio
         // and sends to the IOP each time one is said). Character select can overwrite them with victory text
         // or binary data. Keep the end of RAM as it was when the boot finished for those transfers.
         constexpr uint32_t kKeptFrom = 0x01800000u, kKeptTo = 0x02000000u;
-        const uint8_t *g_rdram = nullptr;
+        const uint8_t *g_keptBase = nullptr;
         std::vector<uint8_t> g_kept;
 
         const uint8_t *sound(const uint8_t *data, uint32_t bytes)
         {
-            const auto address = reinterpret_cast<uintptr_t>(data) - reinterpret_cast<uintptr_t>(g_rdram);
-            if (!g_rdram || g_kept.empty() || address < kKeptFrom || address >= kKeptTo || bytes > kKeptTo - address)
+            const auto offset = reinterpret_cast<uintptr_t>(data) - reinterpret_cast<uintptr_t>(g_keptBase);
+            if (!g_keptBase || g_kept.empty() || offset >= g_kept.size() || bytes > g_kept.size() - offset)
                 return data;
-            const uint8_t *kept = g_kept.data() + (address - kKeptFrom);
+            const uint8_t *kept = g_kept.data() + offset;
             if (!announcer::restore(data, kept, bytes))
                 return data;
             static uint32_t told = 0;
             if (told++ < 32u)
                 std::fprintf(stderr, "[sc3-audio] the clip at %#x (%u bytes) is no longer sound (%s): sent as it was after the boot\n",
-                             static_cast<unsigned>(address), bytes, announcer::isText(data, bytes) ? "text" : "other data");
+                             static_cast<unsigned>(kKeptFrom + offset), bytes, announcer::isText(data, bytes) ? "text" : "other data");
             return kept;
         }
     }
 
     void noteFrame(const uint8_t *rdram, uint32_t scene)
     {
-        g_rdram = rdram;
+        g_keptBase = sc3::memory::at(rdram, kKeptFrom, kKeptTo - kKeptFrom);
         static uint32_t before = 0u;
         if (g_kept.empty() && before == 0x1u && scene != 0x1u)
-            g_kept.assign(rdram + kKeptFrom, rdram + kKeptTo);
+            g_kept.assign(g_keptBase, g_keptBase + (kKeptTo - kKeptFrom));
         before = scene;
     }
 

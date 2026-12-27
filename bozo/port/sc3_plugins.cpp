@@ -1,6 +1,7 @@
 #include "sc3_plugins.h"
 
 #include "sc3_draw.h"
+#include "sc3_memory.h"
 #include "sc3_port.h"
 
 #include "bozo/port.h"
@@ -352,7 +353,12 @@ namespace sc3::plugins
             const int result = start(&host());
             s.starting = false;
             if (result == 0)
+            {
+#ifdef SC3_NATIVE_MEMORY
+                sc3::memory::enabled = false;
+#endif
                 commit(s);
+            }
             s.pending = {};
             std::fprintf(stderr, "[sc3:plugin] %s: %s\n", path.filename().string().c_str(),
                          result == 0 ? "started" : ("refused to start (" + std::to_string(result) + ")").c_str());
