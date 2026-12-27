@@ -34,6 +34,29 @@ static void check(bool native)
     assert(bozo::decomp::load<uint64_t>(ram, bozo::kScratchpadBase + 12) == pattern);
     sc3::packet::copyScratchpad(memory, 0x10000, 0, 2, false);
     assert(bozo::load<uint64_t>(ram, nullptr, &runtime, 0x1000c) == pattern);
+
+    unsigned visits = 0;
+    auto empty = [&](uint8_t *, uint32_t n) { assert(!n); ++visits; };
+    memory.visit(0, 0, empty);
+    assert(visits == 1);
+    uint8_t redirected[32] = {};
+    memory.setResolver([](void *data, uint32_t offset, uint32_t n) -> uint8_t * {
+        assert(n == 16);
+        auto *page = static_cast<uint8_t *>(data);
+        if (offset == 0x10010)
+            return page;
+        if (offset == bozo::kFlatScratchpadOffset + 16)
+            return page + 16;
+        return nullptr;
+    }, redirected);
+    memory.visit(0, 0, empty);
+    assert(visits == 1);
+    redirected[0] = 87;
+    sc3::packet::copyScratchpad(memory, 0x10000, 0, 2, true);
+    assert(redirected[16] == 87);
+    redirected[16] = 56;
+    sc3::packet::copyScratchpad(memory, 0x10000, 0, 2, false);
+    assert(redirected[0] == 56);
 }
 
 int main()

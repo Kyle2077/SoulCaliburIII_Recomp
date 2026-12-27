@@ -1,4 +1,5 @@
 #include "sc3_memory.h"
+#include "sc3_input_assist.h"
 
 #include <cassert>
 
@@ -33,6 +34,13 @@ static void split()
         uint64_t pattern = 0x123456789abcdef0ull + cut;
         write(ram, cut - 3, &pattern, sizeof(pattern));
         assert(load<uint64_t>(ram, cut - 3) == pattern);
+        uint16_t half;
+        std::memcpy(&half, reinterpret_cast<uint8_t *>(&pattern) + 2, 2);
+        assert(sc3::assist::read<uint16_t>(ram, cut - 1) == half);
+        uint8_t partial[6] = {};
+        read(ram, cut - 3, partial, 5);
+        assert(!std::memcmp(partial, &pattern, 5) && partial[5] == 0);
+        assert(!view(ram, cut - 1, 2));
         assert(std::memcmp(at(ram, cut - 3, 3), &pattern, 3) == 0);
         assert(std::memcmp(at(ram, cut, 5), reinterpret_cast<uint8_t *>(&pattern) + 3, 5) == 0);
     }
