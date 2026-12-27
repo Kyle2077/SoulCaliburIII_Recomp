@@ -28,6 +28,45 @@ disc, never read from packets at run time.
   caller).
 - `recomp/sc3_entries.txt` is empty: since BozoEngine #60 the analysis finds every entry the old hint lists named.
 
+## Decompilation
+
+Configure a separate build directory with `-DSC3_DECOMP=ON` and build `sc3-headless`. The usual disc, pack and
+controller inputs apply. The normal build leaves this option disabled. In the experimental build, the environment
+variable `SC3_DECOMP` selects which implementation runs.
+
+| Value | Behavior |
+|---|---|
+| `off` (default) | Run the generated originals. |
+| `check` | Evaluate each candidate on a copy of the CPU context, defer its write, then run the original. Abort if the context or the proposed destination bytes differ. Report checks per address and fallbacks at thread exit. |
+| `on` | Commit the candidate's context and write when all accesses are supported. |
+
+`scripts/sc3_decomp.py` indexes the generated bodies against the resume table. It emits a second set of sources in
+`sc3_decomp/` under the build directory, preserving the original entry points. The `coverage.txt` there lists each
+start address, exclusive end and conversion decision. This counts generated bodies. Only the check log counts
+calls actually exercised. Generated files stay local.
+
+The first pass handles straight-line integer and float-bit operations, reads and a single final store, including
+the return delay slot. Each register definition becomes a local value. The bridge preserves the registers the
+original leaves for its caller. The hand-written colour interpolation at 0x102FA0 uses BozoEngine's vector
+arithmetic and requires an exact match of the generated body after whitespace normalization.
+
+The engine's decomp helpers handle RAM and scratchpad access. An unsupported address discards the trial and runs
+the original once. Resumes inside a routine, existing externals, syscalls and calls that can yield keep their
+original paths. No game state has moved out of the 32 MiB address space yet.
+
+From the source root, with `build/decomp` as the experimental build directory:
+
+```sh
+python3 tests/verify_decomp.py build/decomp
+python3 scripts/sc3_decomp_libraries.py build/decomp
+```
+
+The first command compiles the original and lifted leaves with the engine's test stubs. It checks registers,
+pending writes and the final RAM and scratchpad against separate copies using deterministic random data, pointer
+chains and small indices. An address with no valid inputs fails the test. The second command uses the engine's
+`decomp_sig.py` with the disc ELF, the existing symbol map and the generated function ranges. It lists name and
+signature matches outside existing externals for review. It does not install any bindings.
+
 ## The frame
 
 - **Kick** (`sc3_frame.cpp`). 0x10F098 is C++: the kick's start state, the ordering-table walk, then the effects the
