@@ -52,7 +52,28 @@ arithmetic and requires an exact match of the generated body after whitespace no
 
 The engine's decomp helpers handle RAM and scratchpad access. An unsupported address discards the trial and runs
 the original once. Resumes inside a routine, existing externals, syscalls and calls that can yield keep their
-original paths. No game state has moved out of the 32 MiB address space yet.
+original paths.
+
+### Native storage
+
+With the US 1.01 ELF (SHA-1 `9bbb67a70137052931bc245855eedeee6bbe5b49`), a standard 32 MiB engine configuration
+and `-DSC3_DECOMP=ON`, the game and headless runner use seven independent allocations. These hold low memory,
+the program, the globals before the frame record, the frame record itself, the remaining globals, the game heap
+and the scratchpad with VU0 data. The split applies in all three runtime modes. The static layout follows this
+ELF's two load segments and the end of BSS rounded up to 16 bytes.
+
+`sc3_memory.h` owns the frame state at 0x46E5C0. Frame submission uses the C++ fields directly. Generated
+loads, stores, engine libraries and decompiled functions see those same bytes. In this mode the pointer passed
+to a generated function is a storage handle. Use `sc3::memory::at(handle, offset, size)` for a contiguous view
+and `GuestMemory::visit` for a range that can cross regions. Memory dumps, saves and hashes still use guest
+address order. No second copy of RAM is kept in sync.
+
+The logical EE address space still covers 32 MiB and the allocations together back all of it. The game allocator
+and remaining generated code still use PS2 addresses. Other executables, extended-memory configurations,
+`sc3-check`, and games with a loaded v1 plugin keep the contiguous layout. Plugins can use their raw RAM
+pointers as before.
+
+### Verification
 
 From the source root, with `build/decomp` as the experimental build directory:
 

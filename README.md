@@ -388,7 +388,7 @@ are read from `IRX/` beside the ELF (`SC3_IRX_DIR`), the packs' inputs from the 
 | `SC3_EXTERNALS` | An externals list to generate with (`bozo-calllog-tool externals`: what `sc3-check --pinned` needs) |
 | `SC3_WINDOW=OFF` | No `sc3` and no SDL3 |
 | `SC3_NATIVE_SOUND=OFF` | No sound modules |
-| `SC3_DECOMP=ON` | Build experimental C++ replacements alongside the original functions. [Decompilation and verification](RECOMP_NOTES.md#decompilation) |
+| `SC3_DECOMP=ON` | Build experimental C++ replacements and use split storage on US 1.01. [Decompilation and verification](RECOMP_NOTES.md#decompilation) |
 | `SC3_GEN_FILES`, `SC3_GEN_OPT` | How many files the generated code is split into (32), its optimisation (`-O1`) |
 | `SC3_HOST_TOOLS`, `SC3_GUI_SUBSYSTEM` | Windows cross build: the native `bozo-externals` and `bozo-recomp`; `sc3.exe` without a console |
 
