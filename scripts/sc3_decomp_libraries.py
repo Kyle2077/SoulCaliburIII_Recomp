@@ -27,6 +27,8 @@ def main():
     args = parser.parse_args()
     cache = (args.build / 'CMakeCache.txt').read_text(encoding='utf-8')
     paths = dict(re.findall(r'^(\w+):(?:FILEPATH|PATH|INTERNAL)=(.+)$', cache, re.M))
+    if not paths.get('SC3_SYMBOL_MAP'):
+        parser.error('library name confirmation needs a build configured with SC3_SYMBOL_MAP')
     engine = args.engine or Path(paths.get('BOZO_ENGINE_DIR', paths['CMAKE_HOME_DIRECTORY'] + '/BozoEngine'))
     elf = Path(paths['SC3_ELF'])
     if hashlib.sha1(elf.read_bytes()).hexdigest() != (args.build / 'sc3_elf.sha1').read_text().strip():
