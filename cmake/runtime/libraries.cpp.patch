@@ -1,0 +1,22 @@
+--- a/libs/libraries.cpp
++++ b/libs/libraries.cpp
+@@ -29,7 +29,7 @@
+         if (o < 0)
+             throw BadAccess{address, bytes};
+-        if (uint8_t *p = rt_.memory.resolve(static_cast<uint32_t>(o), bytes ? bytes : 1))
++        if (uint8_t *p = rt_.memory.hostPointer(address, bytes ? bytes : 1))
+             return p;
+-        return rt_.memory.flat() + o;
++        throw BadAccess{address, bytes};
+     }
+
+@@ -67,7 +67,7 @@
+         if (o < 0)
+             throw BadAccess{address, bytes};
+-        uint8_t *p = rt_.memory.resolve(static_cast<uint32_t>(o), bytes ? bytes : 1);
++        uint8_t *p = rt_.memory.hostPointer(address, bytes ? bytes : 1);
+         if (!p)
+-            p = rt_.memory.flat() + o;
++            throw BadAccess{address, bytes};
+         if (journal_ && bytes)
+         {

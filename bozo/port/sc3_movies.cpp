@@ -1002,14 +1002,14 @@ namespace sc3::movies
             {
                 const uint32_t handle = addr::MwPlySlots + i * kMwPlySlotSize;
                 uint32_t used = 0u;
-                std::memcpy(&used, sc3::memory::at(rdram, handle), 4);
+                std::memcpy(&used, sc3::memory::at(rdram, handle, 4), 4);
                 if (used == 1u)
                     continue;
-                std::memset(sc3::memory::at(rdram, handle), 0, kMwPlySlotSize);
-                std::memcpy(sc3::memory::at(rdram, handle + kMwPlyParameters), sc3::memory::at(rdram, parameters), kMwPlyParametersSize);
+                std::memset(sc3::memory::at(rdram, handle, kMwPlySlotSize), 0, kMwPlySlotSize);
+                std::memcpy(sc3::memory::at(rdram, handle + kMwPlyParameters, kMwPlyParametersSize), sc3::memory::at(rdram, parameters, kMwPlyParametersSize), kMwPlyParametersSize);
                 const uint32_t usedNow = 1u, noEntry = ~0u;
-                std::memcpy(sc3::memory::at(rdram, handle), &usedNow, 4);
-                std::memcpy(sc3::memory::at(rdram, handle + kMwPlyLastEntry), &noEntry, 4);
+                std::memcpy(sc3::memory::at(rdram, handle, 4), &usedNow, 4);
+                std::memcpy(sc3::memory::at(rdram, handle + kMwPlyLastEntry, 4), &noEntry, 4);
                 created = handle;
             }
             setReturnU32(ctx, created);
@@ -1021,21 +1021,21 @@ namespace sc3::movies
             const uint32_t handle = getRegU32(ctx, 4);
             stopPlayer(handle);
             if (handle != 0u)
-                std::memset(sc3::memory::at(rdram, handle), 0, kMwPlySlotSize);
+                std::memset(sc3::memory::at(rdram, handle, kMwPlySlotSize), 0, kMwPlySlotSize);
             ctx->pc = getRegU32(ctx, 31);
         }
 
         void pause(uint8_t *rdram, R5900Context *ctx, PS2Runtime *)
         {
             const uint32_t paused = getRegU32(ctx, 5);
-            std::memcpy(sc3::memory::at(rdram, getRegU32(ctx, 4) + kMwPlyPaused), &paused, 4);
+            std::memcpy(sc3::memory::at(rdram, getRegU32(ctx, 4) + kMwPlyPaused, 4), &paused, 4);
             ctx->pc = getRegU32(ctx, 31);
         }
 
         void isPause(uint8_t *rdram, R5900Context *ctx, PS2Runtime *)
         {
             uint32_t paused = 0u;
-            std::memcpy(&paused, sc3::memory::at(rdram, getRegU32(ctx, 4) + kMwPlyPaused), 4);
+            std::memcpy(&paused, sc3::memory::at(rdram, getRegU32(ctx, 4) + kMwPlyPaused, 4), 4);
             setReturnU32(ctx, paused);
             ctx->pc = getRegU32(ctx, 31);
         }

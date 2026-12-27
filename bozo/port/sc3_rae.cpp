@@ -45,16 +45,16 @@ namespace sc3::rae
         uint32_t load32(const uint8_t *rdram, uint32_t address)
         {
             uint32_t word = 0;
-            std::memcpy(&word, sc3::memory::at(rdram, address & kRamMask), 4);
+            std::memcpy(&word, sc3::memory::at(rdram, address & kRamMask, 4), 4);
             return word;
         }
 
-        void store32(uint8_t *rdram, uint32_t address, uint32_t value) { std::memcpy(sc3::memory::at(rdram, address & kRamMask), &value, 4); }
+        void store32(uint8_t *rdram, uint32_t address, uint32_t value) { std::memcpy(sc3::memory::at(rdram, address & kRamMask, 4), &value, 4); }
 
         void store16(uint8_t *rdram, uint32_t address, uint32_t value)
         {
             const uint16_t half = static_cast<uint16_t>(value);
-            std::memcpy(sc3::memory::at(rdram, address & kRamMask), &half, 2);
+            std::memcpy(sc3::memory::at(rdram, address & kRamMask, 2), &half, 2);
         }
 
         // 0x5B2000: the slot from v1 at s0+0x1C8, then the call the patch replaced (0x1A5F98), returning to 0x191094.

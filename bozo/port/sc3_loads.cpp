@@ -50,7 +50,7 @@ namespace sc3::loads
             std::vector<uint8_t> data(bytes);
             ok = ok && to + bytes <= 0x02000000u && cd.disc.read(lbn, n, data.data());
             if (ok)
-                std::memcpy(sc3::memory::at(rdram, to), data.data(), bytes);
+                sc3::memory::write(rdram, to, data.data(), static_cast<uint32_t>(bytes));
             cd.error = ok ? 0 : -1;
             cd.readBytes = ok ? static_cast<uint32_t>(bytes) : 0u;
             cd.readEnd = bozo::port::now(runtime);

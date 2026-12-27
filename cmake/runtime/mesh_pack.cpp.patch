@@ -1,0 +1,14 @@
+--- a/render/mesh_pack.cpp
++++ b/render/mesh_pack.cpp
+@@ -7,4 +7,5 @@
+ #include "bozo/render/mesh_pack.h"
+ #include "bozo/ram_size.h"
++#include "sc3_memory.h"
+
+ #include <algorithm>
+@@ -217,4 +218,4 @@
+     {
+         return bind(pack, name, base, size, replace,
+-                    [&] { return uint64_t(base & kRamMask) + size <= kRamSize ? crc32(rdram + (base & kRamMask), size) : 0u; });
++                    [&] { return uint64_t(base & kRamMask) + size <= kRamSize ? crc32(sc3::memory::at(rdram, base & kRamMask, size), size) : 0u; });
+     }

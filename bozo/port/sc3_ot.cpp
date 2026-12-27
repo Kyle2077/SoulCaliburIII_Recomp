@@ -27,7 +27,7 @@ namespace sc3::ot
         uint32_t word(const uint8_t *rdram, uint32_t address)
         {
             uint32_t v;
-            std::memcpy(&v, sc3::memory::at(rdram, address), 4);
+            std::memcpy(&v, sc3::memory::at(rdram, address, 4), 4);
             return v;
         }
 
@@ -243,7 +243,7 @@ namespace sc3::ot
             return;
         }
         float brightness = 1.0f;
-        std::memcpy(&brightness, sc3::memory::at(rdram, display + 0x54u), 4u);
+        std::memcpy(&brightness, sc3::memory::at(rdram, display + 0x54u, 4u), 4u);
         const bool fading = word(rdram, addr::Scene + 0x30u) != 0u, dimming = word(rdram, addr::Scene + 0xCB8u) != 0u;
         if (brightness != 0.0f || fading || dimming)
         {
@@ -255,11 +255,11 @@ namespace sc3::ot
         dark = 0;
         const float one = 1.0f, step = -1.0f / 30.0f;
         const uint32_t kind = 2u, zero = 0u;
-        std::memcpy(sc3::memory::at(rdram, addr::Scene + 0x34u), &zero, 4u);
-        std::memcpy(sc3::memory::at(rdram, addr::Scene + 0x38u), &zero, 4u);
-        std::memcpy(sc3::memory::at(rdram, addr::Scene + 0x40u), &step, 4u);
-        std::memcpy(sc3::memory::at(rdram, addr::Scene + 0x44u), &one, 4u);
-        std::memcpy(sc3::memory::at(rdram, addr::Scene + 0x30u), &kind, 4u);
+        std::memcpy(sc3::memory::at(rdram, addr::Scene + 0x34u, 4u), &zero, 4u);
+        std::memcpy(sc3::memory::at(rdram, addr::Scene + 0x38u, 4u), &zero, 4u);
+        std::memcpy(sc3::memory::at(rdram, addr::Scene + 0x40u, 4u), &step, 4u);
+        std::memcpy(sc3::memory::at(rdram, addr::Scene + 0x44u, 4u), &one, 4u);
+        std::memcpy(sc3::memory::at(rdram, addr::Scene + 0x30u, 4u), &kind, 4u);
     }
 
     static void drawPicture(bozo::render::Renderer &renderer, const float rect[4], const float view[4],

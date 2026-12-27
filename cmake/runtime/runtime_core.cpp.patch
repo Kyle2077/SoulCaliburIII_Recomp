@@ -1,0 +1,9 @@
+--- a/core/runtime_core.cpp
++++ b/core/runtime_core.cpp
+@@ -20,5 +20,5 @@
+ namespace bozo
+ {
+-    GuestMemory::GuestMemory() : flat_(new uint8_t[kFlatBytes]) { std::memset(flat_.get(), 0, kFlatBytes); }
++    GuestMemory::GuestMemory() = default;
+
+     int64_t GuestMemory::flatOffset(uint32_t address, uint32_t size)

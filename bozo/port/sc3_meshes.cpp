@@ -232,7 +232,7 @@ namespace sc3
             if ((address & 0xF0000000u) == kScratchpad)
                 std::memcpy(&value, g_state.scratchpad + (address & 0x3FFCu), 4);
             else
-                std::memcpy(&value, sc3::memory::at(g_state.rdram, address & kRamMask & ~3u), 4);
+                std::memcpy(&value, sc3::memory::at(g_state.rdram, address & kRamMask & ~3u, 4), 4);
             return value;
         }
 
@@ -241,7 +241,7 @@ namespace sc3
             if ((address & 0xF0000000u) == kScratchpad)
                 std::memcpy(g_state.scratchpad + (address & 0x3FFCu), &value, 4);
             else
-                std::memcpy(sc3::memory::at(g_state.rdram, address & kRamMask & ~3u), &value, 4);
+                std::memcpy(sc3::memory::at(g_state.rdram, address & kRamMask & ~3u, 4), &value, 4);
         }
 
         uint32_t sp32(uint32_t offset) { return peek32(kScratchpad + offset); }

@@ -1,0 +1,60 @@
+--- a/include/bozo/ops_mem.h
++++ b/include/bozo/ops_mem.h
+@@ -12,4 +12,5 @@
+
+ #include "bozo/ram_size.h"
++#include "sc3_memory.h"
+ #include "bozo/runtime_api.h"
+
+@@ -80,8 +81,10 @@
+     BOZO_INLINE T load(uint8_t *rdram, R5900Context *ctx, Runtime *rt, uint32_t addr)
+     {
++        if (BOZO_UNLIKELY(addr >= kRamSize) && physicalAddress(addr) < kRamSize)
++            addr = physicalAddress(addr);
+         if (BOZO_LIKELY(addr <= kRamSize - sizeof(T)))
+-            return loadRaw<T>(rdram + addr);
++            return sc3::memory::load<T>(rdram, addr);
+         if (BOZO_LIKELY(addr - kScratchpadAt <= kScratchpadSize - sizeof(T)))
+-            return loadRaw<T>(rdram + kScratchpadInFlat + (addr - kScratchpadAt));
++            return loadRaw<T>(sc3::memory::at(rdram, kScratchpadInFlat + (addr - kScratchpadAt)));
+         return loadSlow<T>(rdram, ctx, rt, addr);
+     }
+@@ -89,8 +92,10 @@
+     BOZO_INLINE void store(uint8_t *rdram, R5900Context *ctx, Runtime *rt, uint32_t addr, T v)
+     {
++        if (BOZO_UNLIKELY(addr >= kRamSize) && physicalAddress(addr) < kRamSize)
++            addr = physicalAddress(addr);
+         if (BOZO_LIKELY(addr <= kRamSize - sizeof(T)))
+-            storeRaw<T>(rdram + addr, v);
++            sc3::memory::write(rdram, addr, &v, sizeof(T));
+         else if (BOZO_LIKELY(addr - kScratchpadAt <= kScratchpadSize - sizeof(T)))
+-            storeRaw<T>(rdram + kScratchpadInFlat + (addr - kScratchpadAt), v);
++            storeRaw<T>(sc3::memory::at(rdram, kScratchpadInFlat + (addr - kScratchpadAt)), v);
+         else
+             storeSlow<T>(rdram, ctx, rt, addr, v);
+@@ -103,10 +108,10 @@
+         if (BOZO_LIKELY(addr < kRamSize))
+         {
+-            std::memcpy(out, rdram + addr, 16);
++            std::memcpy(out, sc3::memory::at(rdram, addr, 16), 16);
+             return;
+         }
+         if (BOZO_LIKELY(addr - kScratchpadAt < kScratchpadSize))
+         {
+-            std::memcpy(out, rdram + kScratchpadInFlat + (addr - kScratchpadAt), 16);
++            std::memcpy(out, sc3::memory::at(rdram, kScratchpadInFlat + (addr - kScratchpadAt)), 16);
+             return;
+         }
+@@ -125,10 +130,10 @@
+         if (BOZO_LIKELY(addr < kRamSize))
+         {
+-            std::memcpy(rdram + addr, in, 16);
++            std::memcpy(sc3::memory::at(rdram, addr, 16), in, 16);
+             return;
+         }
+         if (BOZO_LIKELY(addr - kScratchpadAt < kScratchpadSize))
+         {
+-            std::memcpy(rdram + kScratchpadInFlat + (addr - kScratchpadAt), in, 16);
++            std::memcpy(sc3::memory::at(rdram, kScratchpadInFlat + (addr - kScratchpadAt)), in, 16);
+             return;
+         }

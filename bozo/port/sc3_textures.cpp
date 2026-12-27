@@ -53,7 +53,7 @@ namespace sc3::textures
         uint32_t peek32(uint32_t address)
         {
             uint32_t value = 0;
-            std::memcpy(&value, sc3::memory::at(g_rdram, address & 0x01FFFFFFu & ~3u), 4);
+            std::memcpy(&value, sc3::memory::at(g_rdram, address & 0x01FFFFFFu & ~3u, 4), 4);
             return value;
         }
 

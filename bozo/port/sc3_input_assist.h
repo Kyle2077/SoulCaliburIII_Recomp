@@ -19,7 +19,7 @@ namespace sc3::assist
     template <class T> T read(const uint8_t *ram, uint32_t at)
     {
         T x;
-        std::memcpy(&x, sc3::memory::at(ram, at), sizeof x);
+        std::memcpy(&x, sc3::memory::at(ram, at, sizeof x), sizeof x);
         return x;
     }
 

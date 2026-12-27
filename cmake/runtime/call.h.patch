@@ -1,0 +1,12 @@
+--- a/include/bozo/decomp/call.h
++++ b/include/bozo/decomp/call.h
+@@ -48,7 +48,7 @@
+                 return p;
+         if (a + size <= bozo::kRamSize && a + size >= a)
+-            return ram + a;
++            return sc3::memory::at(ram, a, size);
+         if (a - bozo::kScratchpadAt <= bozo::kScratchpadSize - size)
+-            return ram + bozo::kScratchpadInFlat + (a - bozo::kScratchpadAt);
++            return sc3::memory::at(ram, bozo::kScratchpadInFlat + (a - bozo::kScratchpadAt), size);
+         std::abort(); // not RAM: a decompiled routine must not get here (the recompiled one handles devices)
+     }

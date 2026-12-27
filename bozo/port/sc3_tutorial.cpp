@@ -12,7 +12,7 @@ namespace sc3::tutorial
         void openWindow(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             int32_t phase;
-            std::memcpy(&phase, sc3::memory::at(rdram, addr::FightPhase), sizeof(phase));
+            std::memcpy(&phase, sc3::memory::at(rdram, addr::FightPhase, sizeof(phase)), sizeof(phase));
             if (getRegU32(ctx, 4) == addr::TutorialWindow && phase <= 0)
             {
                 setReturnS32(ctx, -1);

@@ -55,14 +55,14 @@ namespace sc3::clock
         uint32_t word(const uint8_t *rdram, uint32_t address)
         {
             uint32_t v;
-            std::memcpy(&v, sc3::memory::at(rdram, address), 4);
+            std::memcpy(&v, sc3::memory::at(rdram, address, 4), 4);
             return v;
         }
 
         uint32_t since(const uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, uint32_t mark)
         {
             uint16_t from;
-            std::memcpy(&from, sc3::memory::at(rdram, word(rdram, addr::LineMarks) + mark), 2);
+            std::memcpy(&from, sc3::memory::at(rdram, word(rdram, addr::LineMarks) + mark, 2), 2);
             const uint32_t count = lines(runtime, ctx);
             return count < from ? count + 0x10000u - from : count - from;
         }
