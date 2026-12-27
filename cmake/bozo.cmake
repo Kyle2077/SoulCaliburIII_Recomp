@@ -290,7 +290,24 @@ add_custom_command(
     DEPENDS ${recomp_depends}
     COMMENT "Recompiling SC3")
 add_custom_target(sc3_recompile DEPENDS ${gen_files})
-add_library(sc3_generated OBJECT ${gen_files})
+option(SC3_DECOMP "Build SC3 leaf replacements and differential checks" OFF)
+if(SC3_DECOMP)
+    set(decomp_dir "${CMAKE_BINARY_DIR}/sc3_decomp")
+    set(shards ${gen_files})
+    list(REMOVE_ITEM shards ${gen_dir}/sc3_functions.h ${gen_dir}/sc3_table.cpp)
+    set(lifted ${shards})
+    list(TRANSFORM lifted REPLACE "^.*/" "${decomp_dir}/")
+    add_custom_command(
+        OUTPUT ${lifted} "${decomp_dir}/coverage.txt"
+        COMMAND Python3::Interpreter -I "${CMAKE_SOURCE_DIR}/scripts/sc3_decomp.py" "${gen_dir}" "${decomp_dir}" ${shards}
+        DEPENDS ${gen_files} "${CMAKE_SOURCE_DIR}/scripts/sc3_decomp.py"
+        COMMENT "Lifting SC3 leaf functions"
+        VERBATIM)
+    add_library(sc3_generated OBJECT ${lifted} ${gen_dir}/sc3_table.cpp bozo/decomp/sc3_decomp.cpp)
+    target_include_directories(sc3_generated PRIVATE "${CMAKE_SOURCE_DIR}/bozo/decomp")
+else()
+    add_library(sc3_generated OBJECT ${gen_files})
+endif()
 target_link_libraries(sc3_generated PUBLIC bozo_runtime_headers)
 target_include_directories(sc3_generated PUBLIC ${gen_dir})
 target_compile_options(sc3_generated PRIVATE ${SC3_GEN_OPT} -w)
