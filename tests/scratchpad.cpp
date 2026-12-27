@@ -54,6 +54,16 @@ namespace
 int main()
 {
     State expected, actual;
+    const auto checkVisit = [&](unsigned expectedVisits) {
+        unsigned visits = 0;
+        actual.memory.visit(0, 0, [&](uint8_t *, uint32_t) { ++visits; });
+        if (visits != expectedVisits || !actual.calls.empty())
+            std::abort();
+    };
+    checkVisit(1);
+    actual.redirect(0);
+    checkVisit(0);
+    actual.memory.setResolver(nullptr, nullptr);
     std::mt19937 random(17);
     for (uint32_t i = 0; i < bozo::kFlatBytes; ++i)
         expected.memory.flat()[i] = random();
