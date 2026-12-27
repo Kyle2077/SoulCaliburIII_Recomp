@@ -81,7 +81,7 @@ How each layer of the game is answered:
 | Frame timing from the EE clock (no timer registers); frames paced by the PC's clock | ✅ |
 | Windows and Linux builds, the build kit and the launcher | ✅ |
 | A human play session, a real sound device, a real GPU on Windows | ⏳ |
-| Widescreen | ⏳ |
+| 16:9 widescreen (a loaded save can restore 4:3) | ✅ |
 
 ✅ works · ⏳ not checked or not done
 
@@ -409,6 +409,9 @@ Windows).
 **Checking frame rate.** Press F3 during a fight to show the frame rate. In the [log](#saves-settings-and-logs),
 compare the latest `[sc3:video] game timing` with a few `[window]` lines from that fight. A European boot can
 start at 50 Hz before switching to 59.94 Hz. In PAL50 mode, 50 game frames per second is full speed.
+
+At higher frame rates the renderer draws intermediate poses for the fighters and scenery. The game still
+reads inputs and advances the fight at its own rate. The HUD, 2D effects and movies keep their original timing.
 
 If `game frames/s` stays near 60 but `presents/s` drops to 40, the game is advancing faster than the window can
 show it. Press F2, open **Video** and set **Render scale** to **100%**. At 200% the renderer draws four times
